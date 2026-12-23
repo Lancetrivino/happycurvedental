@@ -1,0 +1,9 @@
+# Cloudflare static assets headers.
+# The service worker and its registration script must always be revalidated so a new deploy is picked up.
+/sw.js
+  Cache-Control: no-cache
+/registerSW.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Content-Type: application/manifest+json
