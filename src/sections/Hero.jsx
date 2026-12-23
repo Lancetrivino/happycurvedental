@@ -50,8 +50,8 @@ export default function Hero() {
           </div>
           <dl style={e[4].style} className={`mt-10 grid max-w-md ${e[4].className} grid-cols-2 divide-x divide-line dark:divide-[#26386A] border-t border-line dark:border-[#26386A] pt-7`}>
             {[
-              ['7 days', 'a week, Sundays by appointment'],
-              ['GCash', 'plus cards, Maya and QR Ph'],
+              ['Braces', 'straighter smiles, easy monthly plans'],
+              ['Root canals', 'save your natural tooth, gently done'],
             ].map(([n, l]) => (
               <div key={l} className="pr-6 [&+&]:pl-6 md:[&+&]:pl-8">
                 <dt className="sr-only">{l}</dt>
