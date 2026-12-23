@@ -88,7 +88,7 @@ export default function Book() {
     sendingRef.current = true
     setSubmitting(true)
     try {
-      // Several services are saved as one readable list, e.g. "Tooth Whitening, Veneers".
+      // Several services are saved as one readable list, e.g. "Teeth Whitening, Veneers".
       await createBooking({
         ...form,
         patientName: forOther ? form.patientName : '',

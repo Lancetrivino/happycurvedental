@@ -131,7 +131,7 @@ export const serviceDetails = {
 
   'tooth-whitening': {
     overview: [
-      'In-clinic tooth whitening lifts stains caused by coffee, tea, food and time, for a noticeably brighter smile.',
+      'In-clinic teeth whitening lifts stains caused by coffee, tea, food and time, for a noticeably brighter smile.',
       'Your dentist checks your teeth first and protects your gums during treatment, so the whitening is safe and even.',
     ],
     benefits: [

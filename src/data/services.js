@@ -53,7 +53,7 @@ export const categories = [
     services: [
       {
         slug: 'tooth-whitening',
-        name: 'Tooth Whitening',
+        name: 'Teeth Whitening',
         description: 'In-clinic whitening that lifts stains for a brighter smile.',
         prices: [],
       },
