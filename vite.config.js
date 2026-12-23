@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // - Precache only the built JS/CSS/HTML and /images.
 // - Pages (navigations) are NetworkFirst, so a new deploy shows on the next load; offline they fall
 //   back to the precached index.html, so routes like /book and /admin still open.
-// - Supabase and EmailJS are never cached (network only): bookings and emails always hit the server.
+// - Supabase, EmailJS and Cloudflare Web Analytics are never cached (network only).
 // - autoUpdate: a new version installs in the background and is used on the next page load, no popup.
 export default defineConfig({
   plugins: [
@@ -47,6 +47,12 @@ export default defineConfig({
           {
             // Never cache the database or the email service.
             urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co') || url.hostname === 'api.emailjs.com',
+            handler: 'NetworkOnly',
+          },
+          {
+            // Cloudflare Web Analytics (beacon script and its reports): never cached.
+            urlPattern: ({ url }) =>
+              url.hostname === 'cloudflareinsights.com' || url.hostname.endsWith('.cloudflareinsights.com'),
             handler: 'NetworkOnly',
           },
           {
