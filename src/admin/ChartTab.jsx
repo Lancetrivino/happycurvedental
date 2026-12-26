@@ -3,30 +3,32 @@ import { ChevronLeft, ChevronRight } from '../components/Icons'
 import { formatDate } from '../lib/slots'
 import { dayOf, errorText, saveTeeth } from './api'
 import { CHARTS, codes, CONDITIONS, currentTeeth, describe, EMPTY, hasSurfaces, isExtracted, isMissing, MARKS, needsTreatment, QUADRANTS, RESTORATIONS, sameTooth, SURGERY, teethOf, toothInfo } from './teeth'
-import { SurfaceBox, ToothDrawing } from './Tooth'
+import { SurfaceRing, ToothDrawing, ToothShades } from './Tooth'
 import { Button, Field, muted, panel, Problem, ring, Sheet, strong, useAdmin } from './ui'
 
 const DATE = { month: 'short', day: 'numeric', year: 'numeric' }
 const strip = (tooth, t) => ({ tooth, condition: t.condition, surgery: t.surgery, restoration: t.restoration, marks: t.marks, root_canal: t.root_canal, bracket: t.bracket, note: t.note })
 const picked = (on) => `rounded-xl ring-inset transition-colors ${ring} ${on ? 'bg-ice ring-2 ring-brand dark:bg-[#14295A] dark:ring-sparkle' : 'ring-1 ring-line hover:bg-cream dark:ring-[#3A4F88] dark:hover:bg-[#14295A]/60'}`
 
+const RED = 'text-[#C0213A] dark:text-[#FF9AA8]'
+
+/** Upper teeth read codes, tooth, surfaces, number; lower teeth mirror that, so the numbers meet in the middle. */
 function ToothButton({ tooth, t, onOpen }) {
   const { upper, name } = toothInfo(tooth)
-  const number = <span className={`text-[13px] font-bold tabular-nums ${strong}`}>{tooth}</span>
-  const parts = [
-    <ToothDrawing key="d" tooth={tooth} t={t} className="h-[62px] w-full max-w-[44px] sm:h-[74px]" />,
-    <SurfaceBox key="s" tooth={tooth} marks={t.marks} className="h-[26px] w-[26px]" />,
-    <span key="n">{number}</span>,
-  ]
   const list = codes(t)
+  const parts = [
+    <span key="c" className="flex flex-col items-center text-[11px] font-bold leading-[1.25]">
+      {list.map((c) => <span key={c.code} className={c.treat ? RED : c.gray ? muted : 'text-[#1F4AA8] dark:text-[#A9C6F5]'}>{c.code}</span>)}
+      {t.note && <span className="my-1 h-1.5 w-1.5 rounded-full bg-sparkle" />}
+    </span>,
+    <ToothDrawing key="d" tooth={tooth} t={t} className={`h-[66px] w-full max-w-[46px] transition-transform duration-300 ease-lux sm:h-[86px] ${upper ? 'group-hover:-translate-y-1' : 'group-hover:translate-y-1'}`} />,
+    <SurfaceRing key="s" tooth={tooth} marks={t.marks} className={`h-[26px] w-[26px] sm:h-[28px] sm:w-[28px] ${hasSurfaces(t) ? '' : 'opacity-35'}`} />,
+    <span key="n" className={`rounded-full px-1.5 py-0.5 text-[13px] font-bold tabular-nums ${needsTreatment(t) ? `bg-red-50 dark:bg-red-950/60 ${RED}` : strong}`}>{tooth}</span>,
+  ]
   return (
     <button type="button" onClick={onOpen} aria-label={`Tooth ${tooth}, ${name}. ${describe(t)}${t.note ? '. Has a note' : ''}`}
-      className={`group flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg px-px py-1.5 transition-colors hover:bg-ice dark:hover:bg-[#14295A] ${ring}`}>
-      {upper ? parts : [parts[2], parts[1], parts[0]]}
-      <span className="flex min-h-[30px] flex-col items-center text-[10.5px] font-bold leading-[1.25]">
-        {list.map((c) => <span key={c.code} className={c.treat ? 'text-[#C0213A] dark:text-[#FF9AA8]' : c.gray ? muted : 'text-[#1F4AA8] dark:text-[#A9C6F5]'}>{c.code}</span>)}
-        {t.note && <span className="mt-0.5 h-1.5 w-1.5 rounded-full bg-sparkle" />}
-      </span>
+      className={`group flex min-w-0 flex-1 flex-col items-center gap-1.5 rounded-xl px-px py-2 transition-colors hover:bg-cream dark:hover:bg-[#14295A] ${upper ? 'justify-end' : 'justify-start'} ${ring}`}>
+      {upper ? parts : parts.reverse()}
     </button>
   )
 }
@@ -93,10 +95,10 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
   return (
     <Sheet title={`Tooth ${tooth}`} onClose={close}>
       <div className="space-y-6 pb-20">
-        <div className={`flex items-center gap-4 rounded-2xl bg-cream p-4 dark:bg-[#0A1430] ${strong}`}>
-          <ToothDrawing tooth={tooth} t={t} className="h-[104px] w-[56px] shrink-0" />
+        <div className={`flex items-center gap-4 rounded-2xl bg-gradient-to-b from-cream to-ice p-5 dark:from-[#14295A] dark:to-[#0A1430] ${strong}`}>
+          <ToothDrawing tooth={tooth} t={t} className="h-[132px] w-[70px] shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold leading-snug">{info.name}</p>
+            <p className="font-display text-[18px] font-extrabold leading-snug">{info.name}</p>
             <p className={`mt-1 text-[14px] ${muted}`}>{describe(t)}</p>
           </div>
           <div className="flex shrink-0 flex-col gap-1">
@@ -126,12 +128,12 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
             <div className="flex flex-wrap gap-2">
               {Object.entries(MARKS).map(([k, m]) => (
                 <button key={k} type="button" aria-pressed={mark === k} onClick={() => setMark(k)} className={`flex min-h-[44px] items-center gap-2 px-3 text-[14px] font-medium ${picked(mark === k)}`}>
-                  <span className="h-3.5 w-3.5 rounded" style={{ background: m.color }} />{m.label}
+                  <span className="h-3.5 w-3.5 rounded-full" style={{ background: m.color }} />{m.label}
                 </button>
               ))}
             </div>
             <div className="mt-4 flex items-center gap-5">
-              <SurfaceBox tooth={tooth} marks={t.marks} onPick={pick} className={`h-[172px] w-[172px] shrink-0 ${strong}`} />
+              <SurfaceRing tooth={tooth} marks={t.marks} onPick={pick} className={`h-[172px] w-[172px] shrink-0 ${strong}`} />
               <dl className="min-w-0 space-y-1.5 text-[12.5px] leading-snug">
                 {[...'BMODL'].map((s) => <div key={s} className="flex gap-2"><dt className="w-3.5 shrink-0 font-bold">{s}</dt><dd className={muted}>{info.surfaces[s]}</dd></div>)}
               </dl>
@@ -206,27 +208,33 @@ export default function ChartTab({ patientId, age, data, c }) {
 
   return (
     <div className="space-y-5">
-      <section className={`${panel} p-3 sm:p-5`} aria-labelledby="chart-h">
-        <div className="mb-4 flex flex-wrap items-center gap-3 px-1">
+      <section className={`${panel} p-3 sm:p-6`} aria-labelledby="chart-h">
+        <div className="mb-6 flex flex-wrap items-center gap-3 px-1">
           <div className="mr-auto"><h2 id="chart-h" className="text-[20px]">Dental chart</h2><p className={`text-[14px] ${muted}`}>Tap a tooth to update it.</p></div>
           <div className="grid grid-cols-2 rounded-xl bg-ice p-1 dark:bg-[#0A1430]" role="group" aria-label="Teeth">
             {[['adult', 'Adult'], ['child', 'Child']].map(([k, l]) => <button key={k} type="button" aria-pressed={chart === k} onClick={() => setChart(k)} className={`min-h-[40px] rounded-lg px-4 text-[14px] font-semibold ${ring} ${chart === k ? `bg-white shadow-sm dark:bg-brand ${strong}` : muted}`}>{l}</button>)}
           </div>
           <Button look="secondary" busy={busy} onClick={toggleBraces}>{braces ? 'Remove brackets' : 'Add brackets'}</Button>
         </div>
-        <div className="mx-auto grid max-w-[900px] gap-y-4 md:grid-cols-2">
+        <div className="mx-auto grid max-w-[1000px] gap-y-5 md:grid-cols-2 md:gap-y-0">
           {CHARTS[chart].map((row, q) => (
-            <div key={QUADRANTS[q]} role="group" aria-label={QUADRANTS[q]} className={`${q % 2 ? 'md:border-l md:pl-1.5' : 'md:pr-1.5'} border-line dark:border-[#3A4F88]`}>
-              <p className={`mb-1 px-1 text-[13px] ${muted} ${q % 2 ? 'md:text-right' : ''}`}>{QUADRANTS[q]}</p>
-              <div className={`flex ${chart === 'child' ? 'mx-auto max-w-[300px]' : ''}`}>{row.map((k) => <ToothButton key={k} tooth={k} t={get(k)} onOpen={() => setOpen(k)} />)}</div>
+            <div key={QUADRANTS[q]} role="group" aria-label={QUADRANTS[q]} className={`flex flex-col border-line dark:border-[#26386A] ${q % 2 ? 'md:border-l md:pl-3' : 'md:pr-3'} ${q < 2 ? 'md:border-b md:pb-2' : 'md:flex-col-reverse md:pt-2'}`}>
+              <p className={`px-1 text-[13px] font-medium ${q < 2 ? 'mb-2' : 'mb-2 md:mb-0 md:mt-2'} ${muted} ${q % 2 ? 'md:text-right' : ''}`}>{QUADRANTS[q]}</p>
+              <div className={`flex ${q < 2 ? 'mt-auto' : 'md:mb-auto'} ${chart === 'child' ? 'mx-auto w-full max-w-[320px]' : ''}`}>{row.map((k) => <ToothButton key={k} tooth={k} t={get(k)} onOpen={() => setOpen(k)} />)}</div>
             </div>
           ))}
         </div>
-        <ul className={`mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line px-1 pt-4 text-[13px] dark:border-[#26386A] ${muted}`}>
-          {Object.values(MARKS).map((m) => <li key={m.code} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: m.color }} />{m.label} ({m.code})</li>)}
-          {[...Object.values(CONDITIONS).slice(1), ...Object.values(RESTORATIONS), ...Object.values(SURGERY)].map((x) => <li key={x.code}><strong>{x.code}</strong> {x.label}</li>)}
-          <li><strong>RCT</strong> Root canal</li>
-        </ul>
+        <div className={`mt-6 border-t border-line px-1 pt-4 text-[13px] dark:border-[#26386A] ${muted}`}>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            {Object.values(MARKS).map((m) => <li key={m.code} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.label} ({m.code})</li>)}
+          </ul>
+          <details className="group mt-1">
+            <summary className={`inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded [&::-webkit-details-marker]:hidden font-semibold underline-offset-4 hover:underline ${ring}`}>What the other codes mean<ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /></summary>
+            <ul className="grid grid-cols-2 gap-x-5 gap-y-2 pb-1 sm:grid-cols-3 lg:grid-cols-4">
+              {[...Object.values(CONDITIONS).slice(1), ...Object.values(RESTORATIONS), ...Object.values(SURGERY), { code: 'RCT', label: 'Root canal' }].map((x) => <li key={x.code} className="flex gap-2"><strong className={`w-8 shrink-0 ${strong}`}>{x.code}</strong>{x.label}</li>)}
+            </ul>
+          </details>
+        </div>
       </section>
       <section className={`${panel} p-5`} aria-labelledby="treat-h">
         <h2 id="treat-h" className="text-[20px]">Needs treatment{treat.length > 0 && ` (${treat.length})`}</h2>
@@ -236,6 +244,7 @@ export default function ChartTab({ patientId, age, data, c }) {
           </ul>
         )}
       </section>
+      <ToothShades />
       {open && <ToothSheet patientId={patientId} order={order} tooth={open} teeth={teeth} log={data.teeth} c={c} onMove={setOpen} onClose={() => setOpen(null)} />}
     </div>
   )

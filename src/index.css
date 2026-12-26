@@ -177,7 +177,8 @@
 @keyframes sheet-in { from { transform: translateX(48px); opacity: 0; } }
 
 /* ---- Dental chart (src/admin/Tooth.jsx) ---- */
-:root { --surface-empty: #ffffff; --surface-line: #8a93a6; }
-.dark { --surface-empty: #1a2b57; --surface-line: #7f90bd; }
-.surface:hover polygon { opacity: 0.8; }
-.surface:focus-visible polygon { stroke: #d4a04e; stroke-width: 1.6; }
+:root { --surface-empty: #ffffff; --surface-line: #a3abbb; }
+.dark { --surface-empty: #1a2b57; --surface-line: #6b7dae; }
+.surface path { transition: fill 180ms ease, opacity 180ms ease; }
+.surface:hover path { opacity: 0.75; }
+.surface:focus-visible path { stroke: #d4a04e; stroke-width: 1.6; }

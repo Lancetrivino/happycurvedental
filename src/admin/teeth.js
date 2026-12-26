@@ -19,8 +19,9 @@ export function toothInfo(tooth) {
   const upper = [1, 2, 5, 6].includes(q)
   const right = [1, 4, 5, 8].includes(q) // patient's right = left side of the screen
   const front = n <= 3
+  const width = n === 1 ? (upper ? 1.08 : 0.78) : n === 2 ? (upper ? 0.88 : 0.84) : n === 8 ? 0.92 : 1 // how wide it's drawn
   return {
-    upper, front, child,
+    upper, front, child, width,
     mesialRight: right, // the side facing the middle of the mouth
     shape: n <= 2 ? 'incisor' : n === 3 ? 'canine' : child || n > 5 ? 'molar' : 'premolar',
     name: `${upper ? 'Upper' : 'Lower'} ${right ? 'right' : 'left'} ${child ? 'baby ' : ''}${(child ? CHILD : ADULT)[n]}`,
