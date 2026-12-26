@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -8,7 +8,13 @@ import { VitePWA } from 'vite-plugin-pwa'
 //   back to the precached index.html, so routes like /book and /admin still open.
 // - Supabase, EmailJS and Cloudflare Web Analytics are never cached (network only).
 // - autoUpdate: a new version installs in the background and is used on the next page load, no popup.
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+  // Stop a build that has no database settings, so a broken site can never go live.
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  if (command === 'build' && !(env.VITE_CLINIC_DB_URL && env.VITE_CLINIC_DB_KEY)) {
+    throw new Error('Add VITE_CLINIC_DB_URL and VITE_CLINIC_DB_KEY (Cloudflare: Settings → Build → Variables) before building.')
+  }
+  return {
   plugins: [
     react(),
     VitePWA({
@@ -70,4 +76,5 @@ export default defineConfig({
       },
     }),
   ],
+}
 })

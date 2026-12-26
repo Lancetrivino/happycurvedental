@@ -101,7 +101,7 @@ export const categories = [
 ]
 
 // The price list page groups prices like this. Built from `categories`, so you only type prices once.
-export const priceBoard = categories
+export const getPriceBoard = () => categories
   .map((c) => ({
     title: c.name,
     items: c.services.flatMap((s) =>

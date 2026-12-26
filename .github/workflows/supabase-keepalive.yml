@@ -1,8 +1,8 @@
 # Keeps the clinic's free Supabase project awake.
 # Supabase pauses free projects after 7 days without activity, which would break
-# online booking and the staff dashboard. This job makes one tiny read (one row of
-# blocked_dates, which the public is allowed to read) every 3 days so that never happens.
-# Needs repository secrets SUPABASE_URL and SUPABASE_ANON_KEY (Settings → Secrets and variables → Actions).
+# online booking and the staff dashboard. This job makes one tiny read (the
+# opening hours, which the public is allowed to read) every 3 days so that never happens.
+# Needs repository secrets CLINIC_DB_URL and CLINIC_DB_KEY (Settings → Secrets and variables → Actions).
 # Run it by hand from the Actions tab with "Run workflow".
 
 name: Supabase keep-alive
@@ -21,9 +21,9 @@ jobs:
     steps:
       - name: Ping Supabase
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          CLINIC_DB_URL: ${{ secrets.CLINIC_DB_URL }}
+          CLINIC_DB_KEY: ${{ secrets.CLINIC_DB_KEY }}
         run: |
-          curl --fail -sS -o /dev/null "$SUPABASE_URL/rest/v1/blocked_dates?select=date&limit=1" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY"
+          curl --fail -sS -o /dev/null "$CLINIC_DB_URL/rest/v1/rpc/website_info?p_clinic=happy-curve" \
+            -H "apikey: $CLINIC_DB_KEY" \
+            -H "Authorization: Bearer $CLINIC_DB_KEY"

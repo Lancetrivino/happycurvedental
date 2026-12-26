@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ChevronLeft, Plus } from '../components/Icons'
+import { formatDate, formatTime, fromDateKey } from '../lib/slots'
+import { dayOf, errorText, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
+import { useActions } from './appointments'
+import { Badge, Button, Contact, Field, Loading, muted, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
+
+const DATE = { month: 'long', day: 'numeric', year: 'numeric' }
+const KEYS = ['first_name', 'last_name', 'phone', 'email', 'birthdate', 'sex', 'hmo', 'address', 'guardian_name']
+const SEX = { female: 'Female', male: 'Male', other: 'Other', prefer_not_to_say: 'Prefer not to say' }
+
+/** check(values) can return false to stop and show something first (children). */
+export function PatientForm({ patient, check, submitLabel, onSaved, children }) {
+  const { clinic } = useAdmin()
+  const [v, setV] = useState(Object.fromEntries(KEYS.map((k) => [k, (k === 'phone' && patient ? prettyPhone(patient.phone) : patient?.[k]) ?? ''])))
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const field = (k, label, props = {}) => <Field label={label} value={v[k]} onChange={(e) => { setV({ ...v, [k]: e.target.value }); setProblem('') }} {...props} />
+  async function submit(e) {
+    e.preventDefault()
+    if (!v.first_name.trim() || !v.last_name.trim()) return setProblem('Enter a first and last name.')
+    if (!isPhMobile(v.phone)) return setProblem('Enter a Philippine mobile number, like 0917 123 4567.')
+    if (v.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim())) return setProblem('That email address doesn’t look right.')
+    setBusy(true)
+    try {
+      if (check && !(await check(v))) return setBusy(false)
+      onSaved(await savePatient(patient?.id, v, clinic))
+    } catch (err) {
+      setProblem(errorText(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">{field('first_name', 'First name')}{field('last_name', 'Last name')}</div>
+      {field('phone', 'Mobile number', { type: 'tel', placeholder: '0917 123 4567' })}
+      {field('email', 'Email', { type: 'email', hint: 'optional' })}
+      <div className="grid grid-cols-2 gap-3">
+        {field('birthdate', 'Birthdate', { type: 'date', hint: 'optional', max: dayOf() })}
+        <Field label="Sex" hint="optional">{(id) => <select id={id} className="field" value={v.sex} onChange={(e) => setV({ ...v, sex: e.target.value })}><option value="">Not set</option>{Object.entries(SEX).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}</Field>
+      </div>
+      {field('hmo', 'HMO', { hint: 'optional', maxLength: 80 })}
+      {field('address', 'Address', { hint: 'optional', maxLength: 200 })}
+      {field('guardian_name', 'Contact person', { hint: 'optional, for children or seniors', maxLength: 120 })}
+      {children}
+      <Problem>{problem}</Problem>
+      <Button type="submit" className="w-full" busy={busy}>{submitLabel}</Button>
+    </form>
+  )
+}
+
+const age = (birthdate) => {
+  const b = fromDateKey(birthdate), t = fromDateKey(dayOf())
+  return t.getFullYear() - b.getFullYear() - (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate()) ? 1 : 0)
+}
+
+export default function PatientPage() {
+  const { id } = useParams()
+  const { toast } = useAdmin()
+  const { data, error, reload } = useLive(() => getPatient(id), id)
+  const act = useActions(reload)
+  const [editing, setEditing] = useState(false)
+  const back = <Link to="/admin/patients" className={`-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 rounded pr-2 text-[14px] font-semibold hover:underline ${muted} ${ring}`}><ChevronLeft /> Patients</Link>
+  if (error) return <>{back}<Problem>{errorText(error)}</Problem></>
+  if (!data) return <>{back}<Loading className="h-72" /></>
+  const p = data.patient
+  if (!p) return <>{back}<p className={muted}>This patient record doesn’t exist.</p></>
+  const now = new Date()
+  const next = data.visits.filter((b) => b.startsAt > now && b.status === 'confirmed').reverse()
+  const past = data.visits.filter((b) => !next.includes(b))
+  const name = `${p.first_name} ${p.last_name}`
+  const details = [
+    ['Mobile', prettyPhone(p.phone)], ['Email', p.email], ['Birthdate', p.birthdate && `${formatDate(p.birthdate, DATE)} (${age(p.birthdate)} years old)`], ['Sex', SEX[p.sex]],
+    ['HMO', p.hmo], ['Address', p.address], ['Contact person', p.guardian_name], ['Patient since', formatDate(dayOf(p.created_at), DATE)],
+  ]
+  const list = (rows) => (
+    <ul className={`${panel} divide-y divide-line dark:divide-[#26386A]`}>
+      {rows.map((b) => (
+        <li key={b.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3.5">
+          <Link to={`/admin/schedule?day=${b.date}`} className={`w-[170px] rounded text-[15px] font-bold hover:underline ${strong} ${ring}`}>{formatDate(b.date, { month: 'short', day: 'numeric', year: 'numeric' })}<span className={`block text-[13px] font-normal ${muted}`}>{formatTime(b.time)}</span></Link>
+          <span className="min-w-[140px] flex-1 text-[14px]">{b.service}</span><Badge status={b.status} />
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <>
+      {back}
+      <PageTitle actions={<><Contact b={{ name, phone: p.phone, email: p.email }} /><Button onClick={() => act.open('add', { patient: p, time: '09:00' })}><Plus /> Book a visit</Button></>}>{name}</PageTitle>
+      <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <section aria-label="Details" className={`${panel} p-5`}>
+          <dl className="space-y-3.5">{details.map(([k, val]) => <div key={k}><dt className={`text-[13px] ${muted}`}>{k}</dt><dd className="break-words text-[15px]">{val || <span className={muted}>Not added</span>}</dd></div>)}</dl>
+          <Button look="secondary" className="mt-5 w-full" onClick={() => setEditing(true)}>Edit details</Button>
+        </section>
+        <div className="min-w-0 space-y-6">
+          <section><h2 className="mb-3 text-[20px]">Coming up</h2>{next.length ? list(next) : <p className={`${panel} px-5 py-5 text-[14px] ${muted}`}>No upcoming visits.</p>}</section>
+          {past.length > 0 && <section><h2 className="mb-3 text-[20px]">History</h2>{list(past)}</section>}
+        </div>
+      </div>
+      {editing && <Sheet title="Edit details" onClose={() => setEditing(false)}><PatientForm patient={p} submitLabel="Save details" onSaved={() => { setEditing(false); toast('Details saved.'); reload() }} /></Sheet>}
+      {act.sheet}
+    </>
+  )
+}

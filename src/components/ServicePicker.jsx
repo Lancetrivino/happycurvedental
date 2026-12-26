@@ -7,7 +7,8 @@ import { bookableServices, categories, startingPrice } from '../data/services'
 // Reads everything from services.js. The consultation (no fixed price) gets its own group.
 const consultation = bookableServices.find((s) => s.slug === 'consultation')
 
-const groups = [
+// A function, because prices can load after the page opens (see lib/clinicInfo.js).
+const getGroups = () => [
   {
     slug: 'consultation',
     name: 'Check-up',
@@ -20,10 +21,11 @@ const groups = [
   })),
 ]
 
-const allServices = groups.flatMap((g) => g.services)
-const groupOf = (serviceSlug) => groups.find((g) => g.services.some((s) => s.slug === serviceSlug))
 
 export default function ServicePicker({ value, onChange }) {
+  const groups = getGroups()
+  const allServices = groups.flatMap((g) => g.services)
+  const groupOf = (serviceSlug) => groups.find((g) => g.services.some((s) => s.slug === serviceSlug))
   const [active, setActive] = useState(() => (groupOf(value[0]) || groups[0]).slug)
   const group = groups.find((g) => g.slug === active)
 

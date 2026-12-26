@@ -23,6 +23,10 @@ const PATIENT_EMAILS = {
     subject: 'We got your booking request – The Happy Curve Dental Clinic',
     message: `Thanks for booking with us! We'll confirm your appointment shortly. If you need to change it, call or text ${CLINIC_PHONE}.`,
   },
+  declined: {
+    subject: 'About your booking request – The Happy Curve Dental Clinic',
+    message: `Sorry, we can't confirm this booking. To choose another time, visit our website or call ${CLINIC_PHONE}.`,
+  },
   confirmed: {
     subject: 'Your appointment is confirmed – The Happy Curve Dental Clinic',
     message: `Your appointment is confirmed. Please arrive 10 minutes early. If you can't make it, let us know at ${CLINIC_PHONE}.`,
@@ -70,8 +74,9 @@ export async function notifyClinicNewBooking(booking) {
   }
 }
 
-// kind: 'received' | 'confirmed' | 'cancelled'. Sent to the contact person (booking.email).
-export async function notifyPatient(booking, kind) {
+// kind: 'received' | 'confirmed' | 'declined' | 'cancelled'. Sent to the contact person (booking.email).
+// reason is optional and goes before the message.
+export async function notifyPatient(booking, kind, reason = '') {
   try {
     const copy = PATIENT_EMAILS[kind]
     if (!copy || !booking.email) return false
@@ -79,7 +84,7 @@ export async function notifyPatient(booking, kind) {
       patient_name: booking.name,
       patient_email: booking.email,
       subject: copy.subject,
-      message: copy.message,
+      message: [reason, copy.message].filter(Boolean).join(' '),
       service: booking.service,
       ...when(booking),
     })

@@ -14,13 +14,18 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  Cog6ToothIcon,
   EnvelopeIcon,
   HeartIcon,
+  HomeIcon,
+  InboxIcon,
   LockClosedIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
   PhoneIcon,
+  PlusIcon,
   ReceiptPercentIcon,
+  UsersIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import { PlayIcon } from '@heroicons/react/24/solid'
@@ -51,6 +56,11 @@ export const Chat = icon(ChatBubbleLeftEllipsisIcon, 'h-5 w-5')
 export const Download = icon(ArrowDownTrayIcon, 'h-5 w-5')
 export const SignOut = icon(ArrowRightStartOnRectangleIcon, 'h-5 w-5')
 export const Search = icon(MagnifyingGlassIcon, 'h-5 w-5')
+export const Home = icon(HomeIcon, 'h-5 w-5')
+export const Inbox = icon(InboxIcon, 'h-5 w-5')
+export const Users = icon(UsersIcon, 'h-5 w-5')
+export const Cog = icon(Cog6ToothIcon, 'h-5 w-5')
+export const Plus = icon(PlusIcon, 'h-5 w-5')
 // Small accent mark (eyebrows); the 20px solid version stays crisp at tiny sizes.
 export const Sparkle = icon(SparklesIcon, 'h-3.5 w-3.5')
 

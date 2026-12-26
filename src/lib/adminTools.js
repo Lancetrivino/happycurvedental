@@ -1,6 +1,7 @@
 // Helpers for the staff dashboard (/admin): clinic-time dates, quick date ranges and CSV export.
 // Everything runs in the browser; nothing is sent anywhere.
 
+import { STATUS } from './status'
 import { formatTime, fromDateKey, toDateKey } from './slots'
 
 const TZ = 'Asia/Manila'
@@ -9,7 +10,7 @@ const TZ = 'Asia/Manila'
 export const manilaToday = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
-const addDays = (key, n) => {
+export const addDays = (key, n) => {
   const d = fromDateKey(key)
   d.setDate(d.getDate() + n)
   return toDateKey(d)
@@ -65,22 +66,23 @@ function cell(value) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-const HEADERS = ['Date', 'Time', 'Status', 'Name', 'Patient type', 'HMO', 'Phone', 'Email', 'Service', 'Notes', 'Booked at']
+const HEADERS = ['Date', 'Time', 'Status', 'Name', 'Patient type', 'HMO', 'Phone', 'Email', 'Service', 'Notes', 'Booked at', 'Reference']
 
 export function bookingsToCsv(bookings) {
   const rows = bookings.map((b) => [
     b.date,
     formatTime(b.time),
-    b.status,
+    STATUS[b.status].label,
     // When someone booked for another person, keep both names (phone/email are the contact's).
     b.patientName ? `${b.patientName} (booked by ${b.name})` : b.name,
-    b.patientType === 'existing' ? 'Returning' : 'First visit',
+    { existing: 'Returning', new: 'First visit' }[b.patientType] ?? '',
     b.hmo || 'None',
     b.phone,
     b.email,
     b.service,
     b.notes,
     bookedAt(b.createdAt),
+    b.ref,
   ])
   return [HEADERS, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
 }

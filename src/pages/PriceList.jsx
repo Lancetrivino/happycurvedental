@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 import PageHeader from '../components/PageHeader'
-import { priceBoard, peso } from '../data/services'
+import { getPriceBoard, peso } from '../data/services'
 import { clinic } from '../data/clinic'
 
 export default function PriceList() {
+  const priceBoard = getPriceBoard()
   return (
     <>
       <PageHeader eyebrow="Price list" title="Clear prices, upfront." italic="upfront." crumbs={[{ label: 'Price list' }]}>
