@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Plus } from '../components/Icons'
 import { formatDate } from '../lib/slots'
-import { dayOf, errorText, timeOf } from './api'
+import { dayOf, errorText, getMoneyToday, timeOf } from './api'
 import { RequestCard, useActions } from './appointments'
 import Day, { loadDay } from './Day'
+import { peso } from './money'
 import { Button, Loading, muted, PageTitle, panel, Problem, ring, strong, useAdmin, useLive } from './ui'
 
 export default function Dashboard() {
@@ -15,11 +16,13 @@ export default function Dashboard() {
   const list = day.data?.list.filter((b) => !['cancelled', 'no_show'].includes(b.status))
   const count = (...s) => list?.filter((b) => s.includes(b.status)).length
   const waiting = pending.data?.length
+  const money = useLive(getMoneyToday, `money ${today}`, 60_000).data
+  const here = count('checked_in', 'in_chair'), finished = count('completed')
   const stats = [
-    [list?.length, 'Appointments today', '/admin/schedule'],
-    [waiting, 'Waiting for approval', '/admin/requests'],
-    [count('checked_in', 'in_chair'), 'At the clinic now', '/admin/schedule'],
-    [count('completed'), 'Done today', '/admin/schedule'],
+    [list?.length, 'Appointments today', '/admin/schedule', list?.length > 0 && `${here} here now, ${finished} done`],
+    [waiting, 'Waiting for approval', '/admin/requests', '', waiting > 0],
+    [money?.braces_due, 'Braces due today', '/admin/braces', money?.braces_missed > 0 && `${money.braces_missed} missed their date`],
+    [money && peso(money.collected), 'Collected today', '/admin/patients', ''],
   ]
   return (
     <>
@@ -27,11 +30,12 @@ export default function Dashboard() {
         Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {me.role === 'receptionist' ? me.full_name.split(' ')[0] : me.full_name}
       </PageTitle>
       <ul className={`${panel} mb-8 grid grid-cols-2 gap-px overflow-hidden !bg-line dark:!bg-[#26386A] lg:grid-cols-4`}>
-        {stats.map(([n, label, to]) => (
+        {stats.map(([n, label, to, sub, gold]) => (
           <li key={label} className="bg-white dark:bg-[#111F42]">
             <Link to={to} className="block h-full px-5 py-4 transition-colors hover:bg-cream focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:hover:bg-[#14295A]">
-              <span className={`block font-display text-[32px] font-extrabold leading-none tabular-nums ${label.startsWith('Waiting') && n ? 'text-[#94641C] dark:text-sparkle' : strong}`}>{n ?? '–'}</span>
+              <span className={`block font-display text-[28px] sm:text-[32px] font-extrabold leading-none tabular-nums ${gold ? 'text-[#94641C] dark:text-sparkle' : strong}`}>{n ?? '–'}</span>
               <span className={`mt-2 block text-[14px] ${muted}`}>{label}</span>
+              {sub && <span className={`mt-0.5 block text-[13px] font-semibold ${label.startsWith('Braces') ? 'text-[#C0213A] dark:text-[#FF9AA8]' : muted}`}>{sub}</span>}
             </Link>
           </li>
         ))}

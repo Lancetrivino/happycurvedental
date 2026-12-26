@@ -6,6 +6,7 @@ import { dayOf, deletePatient, errorText, getAlerts, getPatient, isPhMobile, pre
 import { useActions } from './appointments'
 import ChartTab from './ChartTab'
 import { Gate, useClinical } from './clinical'
+import PaymentsTab from './PaymentsTab'
 import { CHECKS, MedicalTab, NotesTab } from './RecordTabs'
 import { Badge, Button, Contact, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
 
@@ -92,7 +93,8 @@ function DeleteSheet({ id, name, bookings, upcoming, onClose }) {
   )
 }
 
-const TABS = [['', 'Overview'], ['chart', 'Dental chart'], ['medical', 'Medical history'], ['notes', 'Visit notes']]
+const TABS = [['', 'Overview'], ['chart', 'Dental chart'], ['medical', 'Medical history'], ['notes', 'Visit notes'], ['payments', 'Payments']]
+const FOR_STAFF = ['', 'payments'] // the rest are for the dentist, with the PIN
 const ALERTS = { allergy: 'Allergy', pregnancy: 'Pregnant', medical: 'Medical condition' }
 
 /** Everyone sees that there's an alert. The details show only while the records are open. */
@@ -119,9 +121,11 @@ function PatientRecord({ id }) {
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [params, setParams] = useSearchParams()
-  const tab = isDentist && TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : ''
+  const tabs = TABS.filter(([k]) => isDentist || FOR_STAFF.includes(k))
+  const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : ''
+  const clinical = !FOR_STAFF.includes(tab)
   const alerts = useLive(() => getAlerts(id), `alerts ${id}`)
-  const c = useClinical(id, Boolean(tab))
+  const c = useClinical(id, clinical)
   const back = <Link to="/admin/patients" className={`-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 rounded pr-2 text-[14px] font-semibold hover:underline ${muted} ${ring}`}><ChevronLeft /> Patients</Link>
   if (error) return <>{back}<Problem>{errorText(error)}</Problem></>
   if (!data) return <>{back}<Loading className="h-72" /></>
@@ -150,15 +154,13 @@ function PatientRecord({ id }) {
       {back}
       <PageTitle actions={<><Contact b={{ name, phone: p.phone, email: p.email }} /><Button onClick={() => act.open('add', { patient: p, time: '09:00' })}><Plus /> Book a visit</Button></>}>{name}</PageTitle>
       <AlertStrip flags={alerts.data} history={c.state === 'open' ? c.data.history : null} />
-      {isDentist && (
-        <div className="mb-6 flex items-center gap-2 border-b border-line dark:border-[#26386A]">
-          <nav aria-label="Patient record" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {TABS.map(([k, l]) => <button key={l} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => setParams(k ? { tab: k } : {}, { replace: true })} className={`min-h-[48px] shrink-0 border-b-[3px] px-3.5 text-[15px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${tab === k ? `border-sparkle ${strong}` : `border-transparent hover:text-navy dark:hover:text-white ${muted}`}`}>{l}</button>)}
-          </nav>
-          {c.state === 'open' && <Button look="quiet" className="shrink-0 !px-3" aria-label="Lock records" title="Lock records" onClick={c.lockNow}><Lock /><span className="hidden sm:inline">Lock</span></Button>}
-        </div>
-      )}
-      {tab ? (
+      <div className="mb-6 flex items-center gap-2 border-b border-line dark:border-[#26386A]">
+        <nav aria-label="Patient record" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {tabs.map(([k, l]) => <button key={l} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => setParams(k ? { tab: k } : {}, { replace: true })} className={`min-h-[48px] shrink-0 border-b-[3px] px-3.5 text-[15px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${tab === k ? `border-sparkle ${strong}` : `border-transparent hover:text-navy dark:hover:text-white ${muted}`}`}>{l}</button>)}
+        </nav>
+        {c.state === 'open' && <Button look="quiet" className="shrink-0 !px-3" aria-label="Lock records" title="Lock records" onClick={c.lockNow}><Lock /><span className="hidden sm:inline">Lock</span></Button>}
+      </div>
+      {tab === 'payments' ? <PaymentsTab patientId={id} name={name} /> : clinical ? (
         <Gate c={c}>
           {(records) => tab === 'chart' ? <ChartTab patientId={id} age={p.birthdate ? age(p.birthdate) : null} data={records} c={c} />
             : tab === 'medical' ? <MedicalTab key={records.history?.updated_at ?? 'new'} patientId={id} data={records} c={c} sex={p.sex} onSaved={alerts.reload} />

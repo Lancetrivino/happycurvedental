@@ -37,6 +37,20 @@ const MESSAGES = {
   empty_note: 'Write something in at least one box.',
   future_day: 'Choose today or an earlier date.',
   note_locked: 'This note is more than 24 hours old, so it can’t be changed. Add a new note instead.',
+  bad_amount: 'Check the amount.',
+  too_much: 'That’s more than what’s left to pay. Someone may have just recorded a payment. Close this to see the latest.',
+  pick_method: 'Choose how they paid.',
+  bad_discount: 'The discount can’t be more than the price.',
+  need_description: 'Say what the fee is for.',
+  need_reason: 'Write why, so everyone knows later.',
+  has_contract: 'This patient already has a braces contract.',
+  contract_closed: 'This braces contract is already closed.',
+  bad_next: 'The next adjustment must be after this visit.',
+  past_day: 'Choose today or a later date.',
+  same_day: 'There’s already a braces visit on that date. Choose another one.',
+  below_paid: 'The total can’t be lower than what they’ve already paid.',
+  void_dentist: 'This was entered on an earlier day, so only the dentist can void it.',
+  has_payments: 'Void its payments first, then the fee.',
   has_records: 'This patient has treatment or payment records, so they can’t be deleted.',
   not_found: 'This patient was already deleted.',
 }
@@ -166,13 +180,29 @@ export const saveMedicalHistory = async (id, h) => unwrap(await supabase.rpc('sa
 export const saveVisitNote = async (id, note, v) =>
   unwrap(await supabase.rpc('save_visit_note', { p_patient: id, p_note: note, p_day: v.day || null, p_subjective: v.subjective, p_objective: v.objective, p_assessment: v.assessment, p_plan: v.plan }))
 
+// ---------- Money and braces ----------
+// The database does the sums and refuses anything that doesn't add up.
+
+export const getAccount = async (id) => unwrap(await supabase.rpc('get_account', { p_patient: id }))
+export const addFee = async (v) => unwrap(await supabase.rpc('add_fee', v))
+export const addPayment = async (v) => unwrap(await supabase.rpc('add_payment', v))
+export const startBraces = async (v) => unwrap(await supabase.rpc('start_braces', v))
+export const bracesVisit = async (v) => unwrap(await supabase.rpc('braces_visit', v))
+export const setNextAdjustment = async (id, date) => unwrap(await supabase.rpc('set_next_adjustment', { p_contract: id, p_date: date }))
+export const editBraces = async (id, total, monthly, note, status) =>
+  unwrap(await supabase.rpc('edit_braces', { p_contract: id, p_total: total, p_monthly: monthly, p_note: note, p_status: status }))
+export const voidPayment = async (id, reason) => unwrap(await supabase.rpc('void_payment', { p_payment: id, p_reason: reason }))
+export const voidFee = async (id, reason) => unwrap(await supabase.rpc('void_fee', { p_bill: id, p_reason: reason }))
+export const getBracesCalendar = async (from, to) => unwrap(await supabase.rpc('braces_calendar', { p_from: from, p_to: to }))
+export const getMoneyToday = async () => unwrap(await supabase.rpc('money_today'))
+
 // ---------- Clinic and settings ----------
 
 export async function getClinic() {
   const clinic = unwrap(await supabase.from('clinics').select('id').eq('slug', CLINIC).single())
   const branch = unwrap(await supabase.from('branches').select('id').eq('clinic_id', clinic.id).eq('is_active', true).order('name').limit(1).single())
   const [s, h] = await Promise.all([
-    supabase.from('services').select('id,name,duration_min,price_from').eq('clinic_id', clinic.id).eq('is_active', true).order('sort_order'),
+    supabase.from('services').select('id,name,duration_min,price_from,is_braces').eq('clinic_id', clinic.id).eq('is_active', true).order('sort_order'),
     supabase.from('working_hours').select('id,weekday,opens,closes,slot_min,capacity').eq('branch_id', branch.id).is('dentist_id', null),
   ])
   return { clinicId: clinic.id, branchId: branch.id, services: unwrap(s), hours: unwrap(h) }
