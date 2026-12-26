@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Plus } from '../components/Icons'
 import { formatDate, formatTime, fromDateKey } from '../lib/slots'
-import { dayOf, errorText, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
+import { dayOf, deletePatient, errorText, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
 import { useActions } from './appointments'
-import { Badge, Button, Contact, Field, Loading, muted, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
+import { Badge, Button, Contact, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
 
 const DATE = { month: 'long', day: 'numeric', year: 'numeric' }
 const KEYS = ['first_name', 'last_name', 'phone', 'email', 'birthdate', 'sex', 'hmo', 'address', 'guardian_name']
@@ -55,12 +55,47 @@ const age = (birthdate) => {
   return t.getFullYear() - b.getFullYear() - (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate()) ? 1 : 0)
 }
 
+function DeleteSheet({ id, name, bookings, upcoming, onClose }) {
+  const { toast, pending } = useAdmin()
+  const nav = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function remove() {
+    setBusy(true)
+    setProblem('')
+    try {
+      await deletePatient(id)
+      toast(`${name} was deleted.`)
+      pending.reload()
+      nav('/admin/patients', { replace: true })
+    } catch (e) {
+      setProblem(errorText(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet title="Delete patient" onClose={() => !busy && onClose()}>
+      <div className="space-y-4 text-[15px]">
+        <p className="break-words"><strong className={strong}>{name}</strong> will be deleted{bookings > 0 && <>, along with <strong className={strong}>{bookings} booking{bookings > 1 && 's'}</strong></>}. This can’t be undone.</p>
+        <p className={muted}>Use this for tests, duplicates and mistakes. Keep the record of anyone the clinic has treated.</p>
+        {upcoming > 0 && <Note>They have {upcoming} confirmed upcoming visit{upcoming > 1 && 's'}. {upcoming > 1 ? 'Those times' : 'That time'} will be free again.</Note>}
+        <Problem>{problem}</Problem>
+        <div className="grid grid-cols-2 gap-3">
+          <Button look="secondary" disabled={busy} onClick={onClose}>Keep patient</Button>
+          <Button look="danger" busy={busy} onClick={remove}>Delete patient</Button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 export default function PatientPage() {
   const { id } = useParams()
-  const { toast } = useAdmin()
+  const { toast, isDentist } = useAdmin()
   const { data, error, reload } = useLive(() => getPatient(id), id)
   const act = useActions(reload)
   const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const back = <Link to="/admin/patients" className={`-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 rounded pr-2 text-[14px] font-semibold hover:underline ${muted} ${ring}`}><ChevronLeft /> Patients</Link>
   if (error) return <>{back}<Problem>{errorText(error)}</Problem></>
   if (!data) return <>{back}<Loading className="h-72" /></>
@@ -92,6 +127,7 @@ export default function PatientPage() {
         <section aria-label="Details" className={`${panel} p-5`}>
           <dl className="space-y-3.5">{details.map(([k, val]) => <div key={k}><dt className={`text-[13px] ${muted}`}>{k}</dt><dd className="break-words text-[15px]">{val || <span className={muted}>Not added</span>}</dd></div>)}</dl>
           <Button look="secondary" className="mt-5 w-full" onClick={() => setEditing(true)}>Edit details</Button>
+          {isDentist && <Button look="quiet" className="mt-2 w-full !text-red-700 dark:!text-red-300" onClick={() => setDeleting(true)}>Delete patient</Button>}
         </section>
         <div className="min-w-0 space-y-6">
           <section><h2 className="mb-3 text-[20px]">Coming up</h2>{next.length ? list(next) : <p className={`${panel} px-5 py-5 text-[14px] ${muted}`}>No upcoming visits.</p>}</section>
@@ -99,6 +135,7 @@ export default function PatientPage() {
         </div>
       </div>
       {editing && <Sheet title="Edit details" onClose={() => setEditing(false)}><PatientForm patient={p} submitLabel="Save details" onSaved={() => { setEditing(false); toast('Details saved.'); reload() }} /></Sheet>}
+      {deleting && <DeleteSheet id={p.id} name={name} bookings={data.visits.length} upcoming={next.length} onClose={() => setDeleting(false)} />}
       {act.sheet}
     </>
   )

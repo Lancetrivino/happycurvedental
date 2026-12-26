@@ -31,6 +31,8 @@ const MESSAGES = {
   no_login: 'There’s no login with that email yet. Create it in Supabase first: Authentication → Users → Add user.',
   already_staff: 'That person is already on the staff list.',
   not_allowed: 'Your account doesn’t have permission to do that.',
+  has_records: 'This patient has treatment or payment records, so they can’t be deleted.',
+  not_found: 'This patient was already deleted.',
 }
 export const errorText = (e) => {
   const m = String(e?.message ?? e)
@@ -137,6 +139,8 @@ export async function savePatient(id, values, { clinicId, branchId }) {
   const q = id ? supabase.from('patients').update(row).eq('id', id) : supabase.from('patients').insert({ ...row, clinic_id: clinicId, branch_id: branchId })
   return unwrap(await q.select('id').single()).id
 }
+/** Deletes the patient and all their bookings (dentist only). */
+export const deletePatient = async (id) => unwrap(await supabase.rpc('delete_patient', { p_patient: id }))
 
 // ---------- Clinic and settings ----------
 
