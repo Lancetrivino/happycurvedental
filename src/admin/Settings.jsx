@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { addDays } from '../lib/adminTools'
 import { formatDate, formatTime } from '../lib/slots'
-import { addClosed, addStaff, dayOf, errorText, getClosed, getStaff, removeClosed, saveHours, saveService, setStaffActive, timeOf, toISO } from './api'
+import { PinForm } from './clinical'
+import { addClosed, addStaff, dayOf, errorText, getClosed, getStaff, hasPin, removeClosed, saveHours, saveService, setStaffActive, timeOf, toISO } from './api'
 import { LengthSelect } from './sheets'
 import { Button, Field, Loading, muted, PageTitle, panel, Problem, useAdmin, useLive } from './ui'
 
@@ -178,6 +179,16 @@ function Team() {
   )
 }
 
+function Pin() {
+  const { toast } = useAdmin()
+  const { data: has, reload } = useLive(hasPin, 'pin')
+  return (
+    <Section title="Medical records PIN" text={has ? 'Only you know this PIN. It opens the dental chart, medical history and visit notes.' : 'Create a PIN to open the dental chart, medical history and visit notes.'}>
+      {has === undefined ? <Loading className="h-24" /> : <div className="max-w-sm"><PinForm key={String(has)} change={has} onDone={() => { toast('PIN saved.'); reload() }} /></div>}
+    </Section>
+  )
+}
+
 export default function Settings() {
   const { isDentist } = useAdmin()
   return (
@@ -185,7 +196,7 @@ export default function Settings() {
       <PageTitle>Settings</PageTitle>
       <div className="space-y-5">
         <DaysOff />
-        {isDentist ? <><Hours /><Services /><Team /></> : <p className={`text-[14px] ${muted}`}>Only the dentist can change opening hours, prices and staff.</p>}
+        {isDentist ? <><Hours /><Services /><Pin /><Team /></> : <p className={`text-[14px] ${muted}`}>Only the dentist can change opening hours, prices and staff.</p>}
       </div>
     </div>
   )

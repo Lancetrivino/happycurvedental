@@ -5,7 +5,7 @@ import Logo, { LogoMark } from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { Calendar, Cog, Home, Inbox, SignOut, Users } from '../components/Icons'
 import { supabase, unwrap } from '../lib/supabase'
-import { errorText, getClinic, getPending } from './api'
+import { errorText, getClinic, getPending, lockRecords } from './api'
 import { AdminContext, Button, Loading, muted, Problem, ring, Toast, useAdmin, useLive } from './ui'
 import Dashboard from './Dashboard'
 import PatientPage from './PatientPage'
@@ -15,7 +15,10 @@ import Schedule from './Schedule'
 import Settings from './Settings'
 
 const IDLE_MS = 30 * 60_000 // sign out a shared front-desk computer after 30 quiet minutes
-const signOut = () => supabase.auth.signOut({ scope: 'local' })
+const signOut = async () => {
+  await lockRecords().catch(() => {}) // medical records never stay open after signing out
+  await supabase.auth.signOut({ scope: 'local' })
+}
 
 function SignIn() {
   const [v, setV] = useState({ email: '', password: '' })

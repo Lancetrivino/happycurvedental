@@ -97,7 +97,7 @@ export function Sheet({ title, onClose, children }) {
   }, [])
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => e.target === ref.current && onClose()}
-      className="admin-sheet m-0 ml-auto h-dvh max-h-none w-full max-w-[460px] bg-white p-0 text-ink shadow-2xl dark:bg-[#111F42] dark:text-[#F4EFE6]">
+      className="admin-sheet !m-0 !ml-auto h-dvh max-h-none w-full max-w-[460px] bg-white p-0 text-ink shadow-2xl dark:bg-[#111F42] dark:text-[#F4EFE6]">
       <div className="min-h-full p-5 sm:p-7">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 id={id} className="text-[24px] leading-tight">{title}</h2>

@@ -31,6 +31,12 @@ const MESSAGES = {
   no_login: 'There’s no login with that email yet. Create it in Supabase first: Authentication → Users → Add user.',
   already_staff: 'That person is already on the staff list.',
   not_allowed: 'Your account doesn’t have permission to do that.',
+  locked: 'Too many wrong tries. Wait 15 minutes, then try again.',
+  pin_needed: 'The records locked. Enter your PIN again. What you typed is still here.',
+  pin_format: 'The PIN must be 4 to 6 numbers.',
+  empty_note: 'Write something in at least one box.',
+  future_day: 'Choose today or an earlier date.',
+  note_locked: 'This note is more than 24 hours old, so it can’t be changed. Add a new note instead.',
   has_records: 'This patient has treatment or payment records, so they can’t be deleted.',
   not_found: 'This patient was already deleted.',
 }
@@ -141,6 +147,24 @@ export async function savePatient(id, values, { clinicId, branchId }) {
 }
 /** Deletes the patient and all their bookings (dentist only). */
 export const deletePatient = async (id) => unwrap(await supabase.rpc('delete_patient', { p_patient: id }))
+
+/** Alert labels every staff member may see: 'allergy', 'pregnancy', 'medical'. Never the details. */
+export const getAlerts = async (id) => unwrap(await supabase.rpc('patient_alert_flags', { p_patient: id })) ?? []
+
+// ---------- Medical records (dentist, with the PIN entered) ----------
+
+export const getClinical = async (id) => unwrap(await supabase.rpc('get_clinical', { p_patient: id }))
+/** Returns null when the PIN is wrong. */
+export const unlock = async (pin) => unwrap(await supabase.rpc('unlock_clinical', { p_pin: pin }))
+export const keepOpen = async () => unwrap(await supabase.rpc('keep_clinical'))
+export const lockRecords = async () => unwrap(await supabase.rpc('lock_clinical'))
+export const hasPin = async () => unwrap(await supabase.rpc('has_clinical_pin'))
+/** Returns false when the current PIN is wrong. */
+export const setPin = async (pin, current) => unwrap(await supabase.rpc('set_clinical_pin', { p_pin: pin, p_current: current }))
+export const saveTeeth = async (id, teeth) => unwrap(await supabase.rpc('save_teeth', { p_patient: id, p_teeth: teeth }))
+export const saveMedicalHistory = async (id, h) => unwrap(await supabase.rpc('save_medical_history', { p_patient: id, h }))
+export const saveVisitNote = async (id, note, v) =>
+  unwrap(await supabase.rpc('save_visit_note', { p_patient: id, p_note: note, p_day: v.day || null, p_subjective: v.subjective, p_objective: v.objective, p_assessment: v.assessment, p_plan: v.plan }))
 
 // ---------- Clinic and settings ----------
 

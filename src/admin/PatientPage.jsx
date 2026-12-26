@@ -1,9 +1,12 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Plus } from '../components/Icons'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, Lock, Plus } from '../components/Icons'
 import { formatDate, formatTime, fromDateKey } from '../lib/slots'
-import { dayOf, deletePatient, errorText, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
+import { dayOf, deletePatient, errorText, getAlerts, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
 import { useActions } from './appointments'
+import ChartTab from './ChartTab'
+import { Gate, useClinical } from './clinical'
+import { CHECKS, MedicalTab, NotesTab } from './RecordTabs'
 import { Badge, Button, Contact, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
 
 const DATE = { month: 'long', day: 'numeric', year: 'numeric' }
@@ -89,13 +92,36 @@ function DeleteSheet({ id, name, bookings, upcoming, onClose }) {
   )
 }
 
+const TABS = [['', 'Overview'], ['chart', 'Dental chart'], ['medical', 'Medical history'], ['notes', 'Visit notes']]
+const ALERTS = { allergy: 'Allergy', pregnancy: 'Pregnant', medical: 'Medical condition' }
+
+/** Everyone sees that there's an alert. The details show only while the records are open. */
+function AlertStrip({ flags, history }) {
+  if (!flags?.length) return null
+  const details = history && [history.allergies && `Allergic to: ${history.allergies}`, ...CHECKS.filter(([k]) => history[k]).map(([, l]) => l), history.medications && `Takes: ${history.medications}`].filter(Boolean)
+  return (
+    <div role="note" className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-[14px] text-red-900 dark:bg-red-950/50 dark:text-red-100">
+      <strong>{details ? 'Medical alert' : `Medical alert: ${flags.map((f) => ALERTS[f]).join(', ')}`}</strong>
+      {details ? <ul className="mt-1 list-disc space-y-0.5 pl-5">{details.map((d) => <li key={d} className="break-words">{d}</li>)}</ul> : '. Ask the dentist before treatment.'}
+    </div>
+  )
+}
+
 export default function PatientPage() {
   const { id } = useParams()
+  return <PatientRecord key={id} id={id} />
+}
+
+function PatientRecord({ id }) {
   const { toast, isDentist } = useAdmin()
   const { data, error, reload } = useLive(() => getPatient(id), id)
   const act = useActions(reload)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const tab = isDentist && TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : ''
+  const alerts = useLive(() => getAlerts(id), `alerts ${id}`)
+  const c = useClinical(id, Boolean(tab))
   const back = <Link to="/admin/patients" className={`-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 rounded pr-2 text-[14px] font-semibold hover:underline ${muted} ${ring}`}><ChevronLeft /> Patients</Link>
   if (error) return <>{back}<Problem>{errorText(error)}</Problem></>
   if (!data) return <>{back}<Loading className="h-72" /></>
@@ -123,17 +149,34 @@ export default function PatientPage() {
     <>
       {back}
       <PageTitle actions={<><Contact b={{ name, phone: p.phone, email: p.email }} /><Button onClick={() => act.open('add', { patient: p, time: '09:00' })}><Plus /> Book a visit</Button></>}>{name}</PageTitle>
-      <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <section aria-label="Details" className={`${panel} p-5`}>
-          <dl className="space-y-3.5">{details.map(([k, val]) => <div key={k}><dt className={`text-[13px] ${muted}`}>{k}</dt><dd className="break-words text-[15px]">{val || <span className={muted}>Not added</span>}</dd></div>)}</dl>
-          <Button look="secondary" className="mt-5 w-full" onClick={() => setEditing(true)}>Edit details</Button>
-          {isDentist && <Button look="quiet" className="mt-2 w-full !text-red-700 dark:!text-red-300" onClick={() => setDeleting(true)}>Delete patient</Button>}
-        </section>
-        <div className="min-w-0 space-y-6">
-          <section><h2 className="mb-3 text-[20px]">Coming up</h2>{next.length ? list(next) : <p className={`${panel} px-5 py-5 text-[14px] ${muted}`}>No upcoming visits.</p>}</section>
-          {past.length > 0 && <section><h2 className="mb-3 text-[20px]">History</h2>{list(past)}</section>}
+      <AlertStrip flags={alerts.data} history={c.state === 'open' ? c.data.history : null} />
+      {isDentist && (
+        <div className="mb-6 flex items-center gap-2 border-b border-line dark:border-[#26386A]">
+          <nav aria-label="Patient record" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+            {TABS.map(([k, l]) => <button key={l} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => setParams(k ? { tab: k } : {}, { replace: true })} className={`min-h-[48px] shrink-0 border-b-[3px] px-3.5 text-[15px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${tab === k ? `border-sparkle ${strong}` : `border-transparent hover:text-navy dark:hover:text-white ${muted}`}`}>{l}</button>)}
+          </nav>
+          {c.state === 'open' && <Button look="quiet" className="shrink-0 !px-3" aria-label="Lock records" title="Lock records" onClick={c.lockNow}><Lock /><span className="hidden sm:inline">Lock</span></Button>}
         </div>
-      </div>
+      )}
+      {tab ? (
+        <Gate c={c}>
+          {(records) => tab === 'chart' ? <ChartTab patientId={id} age={p.birthdate ? age(p.birthdate) : null} data={records} c={c} />
+            : tab === 'medical' ? <MedicalTab key={records.history?.updated_at ?? 'new'} patientId={id} data={records} c={c} sex={p.sex} onSaved={alerts.reload} />
+            : <NotesTab patientId={id} data={records} c={c} />}
+        </Gate>
+      ) : (
+      <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <section aria-label="Details" className={`${panel} p-5`}>
+            <dl className="space-y-3.5">{details.map(([k, val]) => <div key={k}><dt className={`text-[13px] ${muted}`}>{k}</dt><dd className="break-words text-[15px]">{val || <span className={muted}>Not added</span>}</dd></div>)}</dl>
+            <Button look="secondary" className="mt-5 w-full" onClick={() => setEditing(true)}>Edit details</Button>
+            {isDentist && <Button look="quiet" className="mt-2 w-full !text-red-700 dark:!text-red-300" onClick={() => setDeleting(true)}>Delete patient</Button>}
+          </section>
+          <div className="min-w-0 space-y-6">
+            <section><h2 className="mb-3 text-[20px]">Coming up</h2>{next.length ? list(next) : <p className={`${panel} px-5 py-5 text-[14px] ${muted}`}>No upcoming visits.</p>}</section>
+            {past.length > 0 && <section><h2 className="mb-3 text-[20px]">History</h2>{list(past)}</section>}
+          </div>
+        </div>
+      )}
       {editing && <Sheet title="Edit details" onClose={() => setEditing(false)}><PatientForm patient={p} submitLabel="Save details" onSaved={() => { setEditing(false); toast('Details saved.'); reload() }} /></Sheet>}
       {deleting && <DeleteSheet id={p.id} name={name} bookings={data.visits.length} upcoming={next.length} onClose={() => setDeleting(false)} />}
       {act.sheet}
