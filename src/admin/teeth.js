@@ -36,15 +36,21 @@ export function toothInfo(tooth) {
 
 export const CONDITIONS = {
   present: { code: '✓', label: 'Present' },
-  to_extract: { code: 'X', label: 'For extraction', treat: true },
   root_fragment: { code: 'Rf', label: 'Root fragment', treat: true },
   impacted: { code: 'Im', label: 'Impacted' },
   unerupted: { code: 'Un', label: 'Not out yet' },
+  supernumerary: { code: 'Sp', label: 'Extra tooth' },
   missing_caries: { code: 'M', label: 'Missing, decay' },
   missing_other: { code: 'MO', label: 'Missing, other' },
 }
-export const isMissing = (t) => t.condition.startsWith('missing')
-export const hasSurfaces = (t) => ['present', 'to_extract', 'impacted'].includes(t.condition)
+export const SURGERY = {
+  to_extract: { code: 'FE', label: 'For extraction', treat: true },
+  extracted_caries: { code: 'X', label: 'Extracted, decay' },
+  extracted_other: { code: 'XO', label: 'Extracted, other reason' },
+}
+export const isExtracted = (t) => Boolean(t.surgery?.startsWith('extracted'))
+export const isMissing = (t) => isExtracted(t) || t.condition.startsWith('missing')
+export const hasSurfaces = (t) => !isExtracted(t) && ['present', 'impacted', 'supernumerary'].includes(t.condition)
 export const RESTORATIONS = {
   crown: { code: 'JC', label: 'Crown' },
   abutment: { code: 'Ab', label: 'Bridge support' },
@@ -62,7 +68,7 @@ export const MARKS = {
 }
 const ORDER = 'MODBL'
 
-export const EMPTY = { condition: 'present', restoration: null, marks: {}, root_canal: false, bracket: false, note: '' }
+export const EMPTY = { condition: 'present', surgery: null, restoration: null, marks: {}, root_canal: false, bracket: false, note: '' }
 /** Latest state of every tooth. `log` is newest first. */
 export function currentTeeth(log) {
   const out = {}
@@ -70,14 +76,15 @@ export function currentTeeth(log) {
   return out
 }
 export const sameTooth = (a, b) =>
-  ['condition', 'restoration', 'root_canal', 'bracket'].every((k) => (a[k] || null) === (b[k] || null)) && (a.note || '').trim() === (b.note || '').trim()
+  ['condition', 'surgery', 'restoration', 'root_canal', 'bracket'].every((k) => (a[k] || null) === (b[k] || null)) && (a.note || '').trim() === (b.note || '').trim()
   && [...ORDER].every((s) => a.marks[s] === b.marks[s])
-export const needsTreatment = (t) => Boolean(CONDITIONS[t.condition].treat) || Object.values(t.marks).includes('decay')
+export const needsTreatment = (t) => Boolean(CONDITIONS[t.condition].treat) || t.surgery === 'to_extract' || Object.values(t.marks).includes('decay')
 
 /** [{ code, treat }] shown under the tooth */
 export function codes(t) {
   const out = []
   if (t.condition !== 'present') out.push({ code: CONDITIONS[t.condition].code, treat: CONDITIONS[t.condition].treat, gray: !CONDITIONS[t.condition].treat })
+  if (t.surgery) out.push({ code: SURGERY[t.surgery].code, treat: SURGERY[t.surgery].treat, gray: !SURGERY[t.surgery].treat })
   if (t.restoration) out.push({ code: RESTORATIONS[t.restoration].code })
   if (t.root_canal) out.push({ code: 'RCT' })
   for (const [k, m] of Object.entries(MARKS)) {
@@ -91,6 +98,7 @@ export function describe(t) {
   const names = { M: 'mesial', O: 'biting', D: 'distal', B: 'outer', L: 'inner' }
   const parts = []
   if (t.condition !== 'present') parts.push(CONDITIONS[t.condition].label)
+  if (t.surgery) parts.push(SURGERY[t.surgery].label)
   if (t.restoration) parts.push(RESTORATIONS[t.restoration].label)
   if (t.root_canal) parts.push('Root canal')
   for (const [k, m] of Object.entries(MARKS)) {

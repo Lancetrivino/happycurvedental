@@ -41,7 +41,7 @@ export function ToothDrawing({ tooth, t, className = '' }) {
             {t.root_canal && !gone && s.canals.map((d) => <path key={d} d={d} fill="none" stroke="#2563C9" strokeWidth="3" strokeLinecap="round" />)}
           </>
         )}
-        {t.condition === 'to_extract' && <path d="M7 14l30 58M37 14L7 72" stroke="#DC2F45" strokeWidth="3.5" strokeLinecap="round" />}
+        {t.surgery === 'to_extract' && <path d="M7 14l30 58M37 14L7 72" stroke="#DC2F45" strokeWidth="3.5" strokeLinecap="round" />}
         {t.bracket && !gone && <g><path d="M0 60h44" stroke="#8792A8" strokeWidth="2" /><rect x="15" y="53.5" width="14" height="13" rx="2.5" fill="#D5DBE6" stroke="#53617C" strokeWidth="1.5" /></g>}
       </g>
     </svg>

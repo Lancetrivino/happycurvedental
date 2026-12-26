@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from '../components/Icons'
 import { formatDate } from '../lib/slots'
 import { dayOf, errorText, saveTeeth } from './api'
-import { CHARTS, codes, CONDITIONS, currentTeeth, describe, EMPTY, hasSurfaces, isMissing, MARKS, needsTreatment, QUADRANTS, RESTORATIONS, sameTooth, teethOf, toothInfo } from './teeth'
+import { CHARTS, codes, CONDITIONS, currentTeeth, describe, EMPTY, hasSurfaces, isExtracted, isMissing, MARKS, needsTreatment, QUADRANTS, RESTORATIONS, sameTooth, SURGERY, teethOf, toothInfo } from './teeth'
 import { SurfaceBox, ToothDrawing } from './Tooth'
 import { Button, Field, muted, panel, Problem, ring, Sheet, strong, useAdmin } from './ui'
 
 const DATE = { month: 'short', day: 'numeric', year: 'numeric' }
-const strip = (tooth, t) => ({ tooth, condition: t.condition, restoration: t.restoration, marks: t.marks, root_canal: t.root_canal, bracket: t.bracket, note: t.note })
+const strip = (tooth, t) => ({ tooth, condition: t.condition, surgery: t.surgery, restoration: t.restoration, marks: t.marks, root_canal: t.root_canal, bracket: t.bracket, note: t.note })
 const picked = (on) => `rounded-xl ring-inset transition-colors ${ring} ${on ? 'bg-ice ring-2 ring-brand dark:bg-[#14295A] dark:ring-sparkle' : 'ring-1 ring-line hover:bg-cream dark:ring-[#3A4F88] dark:hover:bg-[#14295A]/60'}`
 
 function ToothButton({ tooth, t, onOpen }) {
@@ -47,12 +47,20 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
 
   const update = (next) => { setT(next); c.drafts.tooth = { tooth, t: next }; setProblem('') }
   const set = (p) => update({ ...t, ...p })
-  const setCondition = (condition) => {
-    const next = { ...t, condition }
+  // Clears whatever no longer makes sense, e.g. a filling on a tooth that was extracted.
+  const tidy = (next) => {
+    const gone = isMissing(next)
+    if (gone && next.surgery === 'to_extract') next.surgery = null
     if (!hasSurfaces(next)) Object.assign(next, { marks: {}, bracket: false })
-    if (isMissing(next) || condition === 'unerupted') next.root_canal = false
-    if (next.restoration && (condition === 'unerupted' || Boolean(RESTORATIONS[next.restoration].missing) !== isMissing(next))) next.restoration = null
+    if (gone || next.condition === 'unerupted') next.root_canal = false
+    if (next.restoration && (next.condition === 'unerupted' || Boolean(RESTORATIONS[next.restoration].missing) !== gone)) next.restoration = null
     update(next)
+  }
+  const setCondition = (condition) => tidy({ ...t, condition, surgery: isExtracted(t) ? null : t.surgery })
+  const setSurgery = (k) => {
+    const surgery = t.surgery === k ? null : k
+    const wasMissing = t.condition.startsWith('missing')
+    tidy({ ...t, surgery, condition: wasMissing || k !== 'to_extract' ? 'present' : t.condition })
   }
   const pick = (s) => {
     const marks = { ...t.marks }
@@ -79,7 +87,7 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
   }
   const close = () => { if (!busy && (!dirty || window.confirm(`Close without saving tooth ${tooth}?`))) { delete c.drafts.tooth; onClose() } }
   const go = (n) => save(() => onMove(order[n]))
-  const restorations = Object.entries(RESTORATIONS).filter(([, r]) => Boolean(r.missing) === isMissing(t))
+  const gone = isMissing(t)
   const title = 'mb-2.5 text-[15px] font-bold'
 
   return (
@@ -99,19 +107,22 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
 
         <fieldset>
           <legend className={title}>Condition</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {Object.entries(CONDITIONS).map(([k, x]) => (
-              <button key={k} type="button" aria-pressed={t.condition === k} onClick={() => setCondition(k)} className={`flex min-h-[48px] items-center gap-2.5 px-3 text-left text-[14px] font-medium ${picked(t.condition === k)}`}>
-                <span className={`w-7 shrink-0 text-center text-[14px] font-bold ${x.treat ? 'text-[#C0213A] dark:text-[#FF9AA8]' : strong}`}>{x.code}</span>{x.label}
-              </button>
-            ))}
+          <div className="grid grid-cols-4 gap-2">
+            {Object.entries(CONDITIONS).map(([k, x]) => {
+              const on = t.condition === k && !isExtracted(t)
+              return (
+                <button key={k} type="button" aria-pressed={on} onClick={() => setCondition(k)} className={`flex min-h-[66px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-center text-[12px] font-medium leading-tight ${picked(on)}`}>
+                  <span className={`text-[16px] font-bold ${x.treat ? 'text-[#C0213A] dark:text-[#FF9AA8]' : strong}`}>{x.code}</span>{x.label}
+                </button>
+              )
+            })}
           </div>
         </fieldset>
 
         {hasSurfaces(t) && (
           <fieldset>
             <legend className="text-[15px] font-bold">Surfaces</legend>
-            <p className={`mb-3 mt-0.5 text-[13px] ${muted}`}>Choose a mark, then tap where it is. Tap again to clear.</p>
+            <p className={`mb-3 mt-0.5 text-[13px] ${muted}`}>Choose decay or a filling, then tap where it is. Tap again to clear.</p>
             <div className="flex flex-wrap gap-2">
               {Object.entries(MARKS).map(([k, m]) => (
                 <button key={k} type="button" aria-pressed={mark === k} onClick={() => setMark(k)} className={`flex min-h-[44px] items-center gap-2 px-3 text-[14px] font-medium ${picked(mark === k)}`}>
@@ -128,16 +139,28 @@ function ToothSheet({ patientId, order, tooth, teeth, log, c, onMove, onClose })
           </fieldset>
         )}
 
-        {t.condition !== 'unerupted' && (
-          <fieldset>
-            <legend className={title}>{isMissing(t) ? 'Replaced with' : 'Done on this tooth'}</legend>
-            <div className="flex flex-wrap gap-2">
-              {restorations.map(([k, r]) => <button key={k} type="button" aria-pressed={t.restoration === k} onClick={() => set({ restoration: t.restoration === k ? null : k })} className={`min-h-[44px] px-3.5 text-[14px] font-medium ${picked(t.restoration === k)}`}>{r.label}</button>)}
-              {!isMissing(t) && <button type="button" aria-pressed={t.root_canal} onClick={() => set({ root_canal: !t.root_canal })} className={`min-h-[44px] px-3.5 text-[14px] font-medium ${picked(t.root_canal)}`}>Root canal</button>}
-              {hasSurfaces(t) && <button type="button" aria-pressed={t.bracket} onClick={() => set({ bracket: !t.bracket })} className={`min-h-[44px] px-3.5 text-[14px] font-medium ${picked(t.bracket)}`}>Bracket</button>}
-            </div>
-          </fieldset>
-        )}
+        <fieldset>
+          <legend className="text-[15px] font-bold">Restorations</legend>
+          <p className={`mb-3 mt-0.5 text-[13px] ${muted}`}>{gone ? 'What replaced this tooth?' : 'To add a bridge tooth, implant or denture, mark the tooth missing or extracted first.'}</p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              ...Object.entries(RESTORATIONS).map(([k, r]) => [k, r.label, t.restoration === k, Boolean(r.missing) === gone && t.condition !== 'unerupted', () => set({ restoration: t.restoration === k ? null : k })]),
+              ['rct', 'Root canal', t.root_canal, !gone && t.condition !== 'unerupted', () => set({ root_canal: !t.root_canal })],
+              ['bracket', 'Bracket', t.bracket, hasSurfaces(t), () => set({ bracket: !t.bracket })],
+            ].map(([k, label, on, can, act]) => <button key={k} type="button" aria-pressed={on} disabled={!can} onClick={act} className={`min-h-[44px] px-3.5 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${picked(on)}`}>{label}</button>)}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className={title}>Surgery</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {Object.entries(SURGERY).map(([k, x]) => (
+              <button key={k} type="button" aria-pressed={t.surgery === k} onClick={() => setSurgery(k)} className={`flex min-h-[66px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-center text-[12px] font-medium leading-tight ${picked(t.surgery === k)}`}>
+                <span className={`text-[16px] font-bold ${x.treat ? 'text-[#C0213A] dark:text-[#FF9AA8]' : strong}`}>{x.code}</span>{x.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
         <Field label="Note" hint="optional">{(id) => <textarea id={id} rows={2} maxLength={500} className="field resize-none" value={t.note} onChange={(e) => set({ note: e.target.value })} />}</Field>
 
@@ -171,7 +194,7 @@ export default function ChartTab({ patientId, age, data, c }) {
 
   // Wisdom teeth and teeth that aren't there don't get a bracket.
   async function toggleBraces() {
-    const change = order.filter((k) => (braces ? get(k).bracket : hasSurfaces(get(k)) && get(k).condition === 'present' && k[1] !== '8'))
+    const change = order.filter((k) => (braces ? get(k).bracket : hasSurfaces(get(k)) && get(k).condition === 'present' && !get(k).surgery && k[1] !== '8'))
     setBusy(true)
     try {
       await saveTeeth(patientId, change.map((k) => strip(k, { ...get(k), bracket: !braces })))
@@ -201,7 +224,7 @@ export default function ChartTab({ patientId, age, data, c }) {
         </div>
         <ul className={`mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line px-1 pt-4 text-[13px] dark:border-[#26386A] ${muted}`}>
           {Object.values(MARKS).map((m) => <li key={m.code} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded" style={{ background: m.color }} />{m.label} ({m.code})</li>)}
-          {[...Object.values(CONDITIONS).slice(1), ...Object.values(RESTORATIONS)].map((x) => <li key={x.code}><strong>{x.code}</strong> {x.label}</li>)}
+          {[...Object.values(CONDITIONS).slice(1), ...Object.values(RESTORATIONS), ...Object.values(SURGERY)].map((x) => <li key={x.code}><strong>{x.code}</strong> {x.label}</li>)}
           <li><strong>RCT</strong> Root canal</li>
         </ul>
       </section>

@@ -24,6 +24,7 @@ In the clinic's own Supabase project (`dental-clinic-system`), SQL Editor → Ne
 2. `supabase/clinic-system/2-website.sql`
 3. `supabase/clinic-system/3-delete-patient.sql`
 4. `supabase/clinic-system/4-patient-records.sql`
+5. `supabase/clinic-system/5-chart-surgery.sql`
 
 Then add a staff login (Authentication → Users) and add that person to the `staff` table. After the first
 dentist, add everyone else in Admin → Settings → Staff.
