@@ -291,4 +291,6 @@ export const getClockDay = async (day) => unwrap(await supabase.rpc('clock_day',
 export const getClockHours = async (from, to) => unwrap(await supabase.rpc('clock_hours', { p_from: from, p_to: to }))
 export const fixShift = async (id, person, timeIn, timeOut, reason, isVoid) =>
   unwrap(await supabase.rpc('fix_shift', { p_shift: id, p_person: person, p_in: timeIn, p_out: timeOut, p_reason: reason, p_void: isVoid }))
+/** Dentist only. kind: 'in' | 'out'. The hours stay. */
+export const deleteShiftPhoto = async (id, kind) => unwrap(await supabase.rpc('delete_shift_photo', { p_shift: id, p_kind: kind }))
 export const saveClockPerson = async (id, name, active) => unwrap(await supabase.rpc('save_clock_person', { p_id: id, p_name: name, p_active: active }))

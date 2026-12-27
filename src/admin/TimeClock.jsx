@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Plus } from '../components/Icons'
 import { addDays, quickRange } from '../lib/adminTools'
 import { formatDate, formatTime } from '../lib/slots'
-import { clock, dayOf, errorText, fixShift, getClockBoard, getClockDay, getClockHours, saveClockPerson, timeOf, toISO } from './api'
+import { clock, dayOf, deleteShiftPhoto, errorText, fixShift, getClockBoard, getClockDay, getClockHours, saveClockPerson, timeOf, toISO } from './api'
 import { Chips } from './dentists'
 import { useSave } from './money'
 import { Button, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
@@ -136,14 +136,37 @@ function FixSheet({ shift, day, people, onClose, onDone }) {
   )
 }
 
-function Photo({ b64, label, time }) {
+/** One photo, larger. The dentist can delete it here; the hours stay. */
+function PhotoSheet({ b64, label, time, remove, onClose, onDone }) {
+  const { toast } = useAdmin()
+  const [sure, setSure] = useState(false)
+  const s = useSave()
+  return (
+    <Sheet title={label} onClose={() => !s.busy && onClose()}>
+      <img src={jpeg(b64)} alt={label} className="w-full rounded-2xl" />
+      <p className={`mt-3 text-[15px] ${muted}`}>{formatDate(dayOf(time), LONG)}, {at(time)}</p>
+      {!sure ? <Button look="quiet" className="mt-4 w-full !text-red-700 dark:!text-red-300" onClick={() => setSure(true)}>Delete photo</Button> : (
+        <div className="mt-5 space-y-4">
+          <p className="text-[15px]"><strong className={strong}>Delete this photo?</strong> The time and hours stay, but there’s no longer a photo as proof. This can’t be undone.</p>
+          <Problem>{s.problem}</Problem>
+          <div className="grid grid-cols-2 gap-3">
+            <Button look="secondary" disabled={s.busy} onClick={() => { setSure(false); s.setProblem('') }}>Keep photo</Button>
+            <Button look="danger" busy={s.busy} onClick={() => s.save(() => '', async () => { await remove(); toast('Photo deleted. The hours stay.'); onDone() })}>Delete photo</Button>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+function Photo({ b64, label, time, remove, onDone }) {
   const [big, setBig] = useState(false)
   return (
     <figure className="w-[92px] shrink-0 text-center">
       {b64 ? <button type="button" onClick={() => setBig(true)} aria-label={`${label}, see the photo larger`} className={`block rounded-xl ${ring}`}><img src={jpeg(b64)} alt={label} loading="lazy" className="aspect-square w-[92px] rounded-xl object-cover" /></button>
         : <div className={`grid aspect-square place-items-center rounded-xl bg-cream px-1 text-[12px] dark:bg-[#0A1430] ${muted}`}>{time ? 'No photo' : 'Not yet'}</div>}
       <figcaption className="mt-1.5 text-[14px] font-bold tabular-nums">{time ? at(time) : '–'}</figcaption>
-      {big && <Sheet title={label} onClose={() => setBig(false)}><img src={jpeg(b64)} alt={label} className="w-full rounded-2xl" /><p className={`mt-3 text-[15px] ${muted}`}>{formatDate(dayOf(time), LONG)}, {at(time)}</p></Sheet>}
+      {big && b64 && <PhotoSheet b64={b64} label={label} time={time} remove={remove} onClose={() => setBig(false)} onDone={() => { setBig(false); onDone() }} />}
     </figure>
   )
 }
@@ -169,7 +192,7 @@ function DayLog({ people }) {
             const late = !s.time_out && !s.is_void && Date.now() - new Date(s.time_in) > 16 * 3600_000
             return (
               <li key={s.id} className={`${panel} flex gap-4 p-4 ${s.is_void ? 'opacity-60' : ''}`}>
-                <div className="flex shrink-0 gap-2"><Photo b64={s.photo_in} label={`${s.name}, time in`} time={s.time_in} /><Photo b64={s.photo_out} label={`${s.name}, time out`} time={s.time_out} /></div>
+                <div className="flex shrink-0 gap-2"><Photo b64={s.photo_in} label={`${s.name}, time in`} time={s.time_in} remove={() => deleteShiftPhoto(s.id, 'in')} onDone={reload} /><Photo b64={s.photo_out} label={`${s.name}, time out`} time={s.time_out} remove={() => deleteShiftPhoto(s.id, 'out')} onDone={reload} /></div>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <p className={`break-words text-[16px] font-bold leading-snug ${strong} ${s.is_void ? 'line-through' : ''}`}>{s.name}</p>
                   <p className={`text-[14px] ${late ? 'font-semibold text-red-700 dark:text-red-300' : muted}`}>{s.is_void ? 'Voided' : s.time_out ? span(Math.floor((new Date(s.time_out) - new Date(s.time_in)) / 60000)) : late ? 'No time out' : 'Working now'}</p>
