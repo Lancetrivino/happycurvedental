@@ -6,14 +6,29 @@ import { addDays, downloadCsv, quickRange } from '../lib/adminTools'
 import { STATUS, STATUSES } from '../lib/status'
 import { formatDate, formatTime } from '../lib/slots'
 import { dayOf, errorText, getRange } from './api'
-import { useActions } from './appointments'
+import { AppointmentRow, useActions } from './appointments'
 import Day, { loadDay } from './Day'
+import { Chips, With } from './dentists'
 import { Badge, Button, Contact, Field, Loading, muted, PageTitle, panel, Problem, ring, strong, useAdmin, useLive, VisitLine } from './ui'
 
 const chip = (on) => `inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors ${ring} ${on ? 'bg-navy text-white dark:bg-brand' : `ring-1 ring-inset ring-line hover:bg-ice dark:ring-[#3A4F88] dark:hover:bg-[#14295A] ${strong}`}`
 
+// Side by side needs room; on smaller screens everyone's day is one list.
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1280px)').matches)
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 1280px)')
+    const on = () => setWide(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
 function DayView({ day, setDay }) {
-  const { clinic } = useAdmin()
+  const { clinic, dentists } = useAdmin()
+  const [who, setWho] = useState('') // '' = everyone
+  const wide = useWide()
   const today = dayOf()
   const data = useLive(() => loadDay(clinic.branchId, day), `day ${day}`, 20_000)
   const act = useActions(data.reload, setDay)
@@ -31,7 +46,19 @@ function DayView({ day, setDay }) {
         </div>
       </div>
       {data.error && <div className="mb-4"><Problem>{errorText(data.error)}</Problem></div>}
-      {data.data ? <Day day={day} data={data.data} hours={clinic.hours} act={act} /> : !data.error && <Loading className="h-96" />}
+      {dentists.length > 1 && <div className="mb-4"><Chips label="Dentist" options={[['', 'All dentists'], ...dentists.map((d) => [d.id, d.name])]} value={who} onChange={setWho} /></div>}
+      {!data.data ? !data.error && <Loading className="h-96" /> : dentists.length > 1 && !who && wide ? (
+        <div className="space-y-6">
+          {data.data.list.some((b) => !dentists.some((d) => d.id === b.dentistId) && !['cancelled', 'no_show'].includes(b.status)) && (
+            <section><h3 className="mb-3 text-[18px]">No dentist yet</h3>
+              <ul className={`${panel} divide-y divide-line dark:divide-[#26386A]`}>{data.data.list.filter((b) => !dentists.some((d) => d.id === b.dentistId) && !['cancelled', 'no_show'].includes(b.status)).map((b) => <li key={b.id} className="flex gap-5 px-5 py-4"><p className={`w-[74px] shrink-0 pt-0.5 font-display text-[17px] font-extrabold tabular-nums ${strong}`}>{formatTime(b.time)}</p><AppointmentRow b={b} act={act} /></li>)}</ul>
+            </section>
+          )}
+          <div className="grid items-start gap-5 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${dentists.length}, minmax(440px, 1fr))` }}>
+            {dentists.map((d) => <section key={d.id} aria-label={d.name} className="p-px"><h3 className="mb-3 text-[18px]">{d.name}</h3><Day day={day} data={data.data} hours={clinic.hours} act={act} only={d.id} /></section>)}
+          </div>
+        </div>
+      ) : <Day day={day} data={data.data} hours={clinic.hours} act={act} only={who || undefined} />}
       {act.sheet}
     </>
   )
@@ -41,7 +68,8 @@ const QUICK = [['upcoming', 'Upcoming'], ['week', 'This week'], ['month', 'This 
 const EDITABLE = ['confirmed', 'checked_in', 'in_chair', 'completed', 'no_show']
 
 function ListView() {
-  const { clinic } = useAdmin()
+  const { clinic, dentists, dentistName } = useAdmin()
+  const [who, setWho] = useState('')
   const today = dayOf()
   const [range, setRange] = useState(quickRange('upcoming', today))
   const [status, setStatus] = useState('') // '' = all
@@ -51,11 +79,11 @@ function ListView() {
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase()
     const d = q.replace(/\D/g, '')
-    return (data.data ?? []).filter((b) => !q || [b.who, b.name, b.email, b.ref].some((v) => v.toLowerCase().includes(q)) || (d.length >= 4 && b.phone.replace(/\D/g, '').includes(d)))
-  }, [data.data, query])
+    return (data.data ?? []).filter((b) => (!who || (who === 'none' ? !b.dentistId : b.dentistId === who)) && (!q || [b.who, b.name, b.email, b.ref].some((v) => v.toLowerCase().includes(q)) || (d.length >= 4 && b.phone.replace(/\D/g, '').includes(d))))
+  }, [data.data, query, who])
   const shown = matched.filter((b) => !status || b.status === status)
   const [limit, setLimit] = useState(100)
-  useEffect(() => setLimit(100), [range, status, query])
+  useEffect(() => setLimit(100), [range, status, query, who])
 
   const statusCell = (b) =>
     !EDITABLE.includes(b.status) ? <Badge status={b.status} /> : (
@@ -88,13 +116,14 @@ function ListView() {
         <div className="flex flex-wrap gap-2" role="group" aria-label="Dates">
           {QUICK.map(([k, l]) => { const r = quickRange(k, today); const on = r.from === range.from && r.to === range.to; return <button key={k} type="button" aria-pressed={on} className={chip(on)} onClick={() => setRange(r)}>{l}</button> })}
         </div>
+        {dentists.length > 1 && <Chips label="Dentist" options={[['', 'All dentists'], ...dentists.map((d) => [d.id, d.name]), ['none', 'No dentist yet']]} value={who} onChange={setWho} />}
         <div className="flex flex-wrap gap-2 border-t border-line pt-4 dark:border-[#26386A]" role="group" aria-label="Status">
           {['', ...STATUSES].map((s) => <button key={s} type="button" aria-pressed={status === s} className={chip(status === s)} onClick={() => setStatus(s)}>{s ? STATUS[s].label : 'All'} <span className="font-normal tabular-nums opacity-80">{s ? matched.filter((b) => b.status === s).length : matched.length}</span></button>)}
         </div>
       </div>
       <div className="my-4 flex flex-wrap items-center justify-between gap-3">
         <p role="status" className={`text-[14px] ${muted}`}>{data.data ? `${shown.length} booking${shown.length === 1 ? '' : 's'}` : ''}</p>
-        <Button look="secondary" disabled={!shown.length} onClick={() => downloadCsv(shown, today)}><Download /> Download CSV</Button>
+        <Button look="secondary" disabled={!shown.length} onClick={() => downloadCsv(shown.map((b) => ({ ...b, dentist: b.dentistId ? dentistName(b.dentistId) : '' })), today)}><Download /> Download CSV</Button>
       </div>
       {data.error && <div className="mb-4"><Problem>{errorText(data.error)}</Problem></div>}
       {!data.data ? !data.error && <Loading className="h-72" /> : !shown.length ? <p className={`${panel} px-5 py-10 text-center text-[15px] ${muted}`}>No bookings match. Try other dates or clear the search.</p> : (
@@ -103,7 +132,7 @@ function ListView() {
             <li key={b.id} className="grid gap-x-5 gap-y-2 px-4 py-4 sm:px-5 lg:grid-cols-[104px_minmax(0,1.1fr)_minmax(0,1fr)_124px_148px]">
               <p className={`text-[15px] font-bold ${strong}`}>{formatDate(b.date)}<span className="ml-2 font-normal lg:ml-0 lg:block">{formatTime(b.time)}</span></p>
               <div className="min-w-0"><p className={`break-words text-[15px] font-bold ${strong}`}>{b.who}</p><p className={`text-[13px] ${muted}`}>{b.phone}</p><VisitLine b={b} /></div>
-              <div className="min-w-0 text-[14px]"><p>{b.service}</p>{(b.cancelledReason || b.notes) && <p className={`mt-1 line-clamp-2 text-[13px] ${muted}`}>{b.cancelledReason || `“${b.notes}”`}</p>}<div className="hidden lg:block">{actions(b)}</div></div>
+              <div className="min-w-0 text-[14px]"><p>{b.service}</p><With id={b.dentistId} />{(b.cancelledReason || b.notes) && <p className={`mt-1 line-clamp-2 text-[13px] ${muted}`}>{b.cancelledReason || `“${b.notes}”`}</p>}<div className="hidden lg:block">{actions(b)}</div></div>
               <div>{statusCell(b)}</div>
               <div className="flex flex-wrap items-center justify-between gap-3"><Contact b={b} /><div className="lg:hidden">{actions(b)}</div></div>
             </li>

@@ -51,6 +51,19 @@ const MESSAGES = {
   below_paid: 'The total can’t be lower than what they’ve already paid.',
   void_dentist: 'This was entered on an earlier day, so only the dentist can void it.',
   has_payments: 'Void its payments first, then the fee.',
+  no_function: 'Creating logins isn’t set up yet. The add-staff function has to be deployed in Supabase first.',
+  login_failed: 'The login couldn’t be created. Please try again.',
+  short_password: 'The password needs at least 8 characters.',
+  weak_password: 'That password is too easy to guess. Choose a longer one.',
+  same_password: 'That’s already your password. Choose a different one.',
+  bad_dentist: 'Choose a dentist from the list.',
+  bad_photo: 'The photo didn’t come through. Please take it again.',
+  already_in: 'You’re already timed in. Close this to see the latest.',
+  not_in: 'You’re not timed in yet. Close this to see the latest.',
+  future_time: 'The time can’t be in the future.',
+  bad_times: 'Time out must be after time in.',
+  person_name: 'Enter their name.',
+  person_exists: 'Someone with that name is already on the time clock.',
   has_records: 'This patient has treatment or payment records, so they can’t be deleted.',
   not_found: 'This patient was already deleted.',
 }
@@ -63,7 +76,7 @@ export const errorText = (e) => {
 // ---------- Appointments ----------
 
 const COLS =
-  'id,ref_code,status,source,starts_at,ends_at,booked_name,booked_phone,booked_email,is_first_visit,hmo,contact_name,relationship,patient_note,patient_id,created_at,cancelled_reason,appointment_services(services(name))'
+  'id,ref_code,status,source,starts_at,ends_at,booked_name,booked_phone,booked_email,is_first_visit,hmo,contact_name,relationship,patient_note,patient_id,dentist_id,created_at,cancelled_reason,appointment_services(services(name))'
 
 // name/phone/email are the contact person; patientName is set only when they booked for someone else.
 // `who` is always the patient.
@@ -88,6 +101,7 @@ const toBooking = (r) => ({
   service: r.appointment_services.map((s) => s.services?.name).filter(Boolean).join(', ') || 'No service chosen',
   notes: r.patient_note || '',
   patientId: r.patient_id,
+  dentistId: r.dentist_id,
   createdAt: r.created_at,
   cancelledReason: r.cancelled_reason || '',
 })
@@ -118,8 +132,13 @@ export const getMatches = async (clinicId, name, phone) =>
 export const approve = async (id, patient, first, last) =>
   unwrap(await supabase.rpc('approve_booking', { p_appointment: id, p_patient: patient, p_first: first, p_last: last }))
 
-export const move = async (id, day, time, minutes, force) =>
-  unwrap(await supabase.rpc('staff_move_booking', { p_appointment: id, p_starts_at: toISO(day, time), p_minutes: minutes, p_force: force }))
+/** dentist null = keep the same one */
+export const move = async (id, day, time, minutes, force, dentist = null) =>
+  unwrap(await supabase.rpc('staff_move_booking', { p_appointment: id, p_starts_at: toISO(day, time), p_minutes: minutes, p_force: force, p_dentist: dentist }))
+
+/** { [dentist id]: 'free' | 'busy' | 'off' } at that time */
+export const getAvailability = async (branch, day, time, minutes, except) =>
+  Object.fromEntries(unwrap(await supabase.rpc('dentist_availability', { p_branch: branch, p_start: toISO(day, time), p_minutes: minutes, p_except: except ?? null })).map((r) => [r.dentist_id, r.state]))
 
 /** Changes a status only if nobody else changed it first. */
 export async function setStatus(id, from, to, reason = null) {
@@ -130,7 +149,7 @@ export async function setStatus(id, from, to, reason = null) {
 export const addBooking = async (branch, v, force) =>
   unwrap(await supabase.rpc('staff_add_booking', {
     p_branch: branch, p_source: v.source, p_starts_at: toISO(v.date, v.time), p_service_ids: [v.service], p_patient: v.patient,
-    p_first: v.first, p_last: v.last, p_phone: v.phone || null, p_consent: v.consent, p_consent_version: CONSENT_VERSION, p_force: force,
+    p_first: v.first, p_last: v.last, p_phone: v.phone || null, p_consent: v.consent, p_consent_version: CONSENT_VERSION, p_force: force, p_dentist: v.dentist || null,
   }))
 
 /** Emails the patient, logs it, and returns the words to show staff. */
@@ -144,12 +163,22 @@ export async function emailPatient(clinicId, b, kind, reason) {
 // ---------- Patients ----------
 
 export const PAGE = 50
-export const getPatients = async (search, page) =>
-  unwrap(await supabase.rpc('staff_patients', { p_search: search, p_limit: PAGE, p_offset: page * PAGE }))
+/** dentist: '' = all, 'none' = not assigned yet, or a dentist's id */
+export const getPatients = async (search, page, dentist = '') =>
+  unwrap(await supabase.rpc('staff_patients', { p_search: search, p_limit: PAGE, p_offset: page * PAGE, p_dentist: dentist && dentist !== 'none' ? dentist : null, p_unassigned: dentist === 'none' }))
+/** { all, none, [dentist id]: number of patients } */
+export async function getPatientCounts() {
+  const rows = unwrap(await supabase.rpc('patient_counts'))
+  return { all: rows.reduce((n, r) => n + r.patients, 0), ...Object.fromEntries(rows.map((r) => [r.dentist_id ?? 'none', r.patients])) }
+}
+/** { [patient id]: dentist id } */
+export const getUsualDentists = async (ids) =>
+  Object.fromEntries(unwrap(await supabase.from('patients').select('id,dentist_id').in('id', ids)).map((p) => [p.id, p.dentist_id]))
+export const assignDentist = async (id, dentist) => unwrap(await supabase.from('patients').update({ dentist_id: dentist || null }).eq('id', id).select('id').single())
 
 export async function getPatient(id) {
   const [p, a] = await Promise.all([
-    supabase.from('patients').select('id,first_name,last_name,birthdate,sex,phone,email,address,hmo,guardian_name,created_at').eq('id', id).maybeSingle(),
+    supabase.from('patients').select('id,first_name,last_name,birthdate,sex,phone,email,address,hmo,guardian_name,dentist_id,created_at').eq('id', id).maybeSingle(),
     supabase.from('appointments').select(COLS).eq('patient_id', id).order('starts_at', { ascending: false }).limit(200),
   ])
   return { patient: unwrap(p), visits: unwrap(a).map(toBooking) }
@@ -201,37 +230,65 @@ export const getMoneyToday = async () => unwrap(await supabase.rpc('money_today'
 export async function getClinic() {
   const clinic = unwrap(await supabase.from('clinics').select('id').eq('slug', CLINIC).single())
   const branch = unwrap(await supabase.from('branches').select('id').eq('clinic_id', clinic.id).eq('is_active', true).order('name').limit(1).single())
-  const [s, h] = await Promise.all([
+  const [s, h, d] = await Promise.all([
     supabase.from('services').select('id,name,duration_min,price_from,is_braces').eq('clinic_id', clinic.id).eq('is_active', true).order('sort_order'),
     supabase.from('working_hours').select('id,weekday,opens,closes,slot_min,capacity').eq('branch_id', branch.id).is('dentist_id', null),
+    supabase.from('staff').select('user_id,full_name,is_active').in('role', ['dentist', 'owner']).order('created_at').order('user_id'),
   ])
-  return { clinicId: clinic.id, branchId: branch.id, services: unwrap(s), hours: unwrap(h) }
+  return { clinicId: clinic.id, branchId: branch.id, services: unwrap(s), hours: unwrap(h), dentists: unwrap(d).map((x) => ({ id: x.user_id, name: x.full_name, active: x.is_active })) }
 }
 
 /** Closed times that end after `from` (and start before `to`, if given). */
 export async function getClosed(branch, from, to) {
-  let q = supabase.from('blocked_times').select('id,starts_at,ends_at,reason').eq('branch_id', branch).gt('ends_at', from).order('starts_at')
+  let q = supabase.from('blocked_times').select('id,dentist_id,starts_at,ends_at,reason').eq('branch_id', branch).gt('ends_at', from).order('starts_at')
   if (to) q = q.lt('starts_at', to)
   return unwrap(await q)
 }
-export async function addClosed(branch, starts, ends, reason) {
-  unwrap(await supabase.from('blocked_times').insert({ branch_id: branch, starts_at: starts, ends_at: ends, reason: reason || null }))
-  const { count } = await supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('branch_id', branch)
+/** dentist '' = the whole clinic. Returns how many bookings are still in that time. */
+export async function addClosed(branch, starts, ends, reason, dentist) {
+  unwrap(await supabase.from('blocked_times').insert({ branch_id: branch, starts_at: starts, ends_at: ends, reason: reason || null, dentist_id: dentist || null }))
+  let q = supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('branch_id', branch)
     .in('status', ['pending', 'confirmed']).lt('starts_at', ends).gt('ends_at', starts)
+  if (dentist) q = q.eq('dentist_id', dentist)
+  const { count } = await q
   return count ?? 0
 }
 export const removeClosed = async (id) => unwrap(await supabase.from('blocked_times').delete().eq('id', id))
 
-export async function saveHours(branch, rows, base) {
+export async function saveHours(branch, rows, base, chairs) {
   for (const [weekday, r] of rows.entries()) {
-    const t = { opens: r.opens, closes: r.closes }
+    const t = { opens: r.opens, closes: r.closes, capacity: chairs }
     if (r.id && !r.open) unwrap(await supabase.from('working_hours').delete().eq('id', r.id))
     else if (r.id) unwrap(await supabase.from('working_hours').update(t).eq('id', r.id))
-    else if (r.open) unwrap(await supabase.from('working_hours').insert({ ...t, branch_id: branch, weekday, slot_min: base?.slot_min ?? 60, capacity: base?.capacity ?? 1 }))
+    else if (r.open) unwrap(await supabase.from('working_hours').insert({ ...t, branch_id: branch, weekday, slot_min: base?.slot_min ?? 60 }))
   }
 }
 export const saveService = async (id, values) => unwrap(await supabase.from('services').update(values).eq('id', id))
 
 export const getStaff = async () => unwrap(await supabase.from('staff').select('user_id,role,full_name,is_active').order('full_name'))
-export const addStaff = async (v) => unwrap(await supabase.rpc('add_staff_by_email', { p_email: v.email, p_name: v.name, p_role: v.role }))
+/** Creates the login and adds them to the staff list, through the `add-staff` function inside Supabase. */
+export async function addStaff(v) {
+  const { data, error } = await supabase.functions.invoke('add-staff', { body: v })
+  if (!error) return data
+  if (error.name === 'FunctionsHttpError') {
+    const body = await error.context.json().catch(() => null)
+    throw new Error(body?.error ?? 'no_function')
+  }
+  throw new Error('no_function')
+}
+export const setPassword = async (password) => {
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw new Error(error.code ?? error.message)
+}
 export const setStaffActive = async (id, on) => unwrap(await supabase.rpc('set_staff_active', { p_user: id, p_active: on }))
+
+// ---------- Time clock ----------
+
+export const getClockBoard = async () => unwrap(await supabase.rpc('clock_board'))
+/** Returns the time the server saved. */
+export const clock = async (key, person, kind, photo) => unwrap(await supabase.rpc('clock', { p_key: key, p_person: person, p_kind: kind, p_photo: photo }))
+export const getClockDay = async (day) => unwrap(await supabase.rpc('clock_day', { p_day: day }))
+export const getClockHours = async (from, to) => unwrap(await supabase.rpc('clock_hours', { p_from: from, p_to: to }))
+export const fixShift = async (id, person, timeIn, timeOut, reason, isVoid) =>
+  unwrap(await supabase.rpc('fix_shift', { p_shift: id, p_person: person, p_in: timeIn, p_out: timeOut, p_reason: reason, p_void: isVoid }))
+export const saveClockPerson = async (id, name, active) => unwrap(await supabase.rpc('save_clock_person', { p_id: id, p_name: name, p_active: active }))

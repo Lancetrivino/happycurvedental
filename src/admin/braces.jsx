@@ -68,7 +68,7 @@ export function BracesVisit({ b, onClose, onDone }) {
       try {
         await addBooking(clinic.branchId, { source: 'phone', date: v.next, time: v.time, service: service.id, patient: b.patient_id, first: '', last: '', phone: '', consent: true }, false)
         extra = ` ${formatDate(v.next)}, ${formatTime(v.time)} is on the schedule.`
-      } catch (e) { extra += e.message === 'slot_busy' ? ' That time is taken, so please book it from the Schedule.' : ' The time wasn’t booked, so please add it from the Schedule.' }
+      } catch (e) { extra += ['slot_busy', 'dentist_busy', 'dentist_off'].includes(e.message) ? ' That time is taken, so please book it from the Schedule.' : ' The time wasn’t booked, so please add it from the Schedule.' }
     }
     toast(`Visit saved.${extra}`)
     onDone()

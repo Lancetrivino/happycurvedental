@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Lock, Plus } from '../components/Icons'
 import { formatDate, formatTime, fromDateKey } from '../lib/slots'
-import { dayOf, deletePatient, errorText, getAlerts, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
+import { assignDentist, dayOf, deletePatient, errorText, getAlerts, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
 import { useActions } from './appointments'
 import ChartTab from './ChartTab'
 import { Gate, useClinical } from './clinical'
@@ -11,13 +11,13 @@ import { CHECKS, MedicalTab, NotesTab } from './RecordTabs'
 import { Badge, Button, Contact, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
 
 const DATE = { month: 'long', day: 'numeric', year: 'numeric' }
-const KEYS = ['first_name', 'last_name', 'phone', 'email', 'birthdate', 'sex', 'hmo', 'address', 'guardian_name']
+const KEYS = ['first_name', 'last_name', 'phone', 'email', 'birthdate', 'sex', 'hmo', 'address', 'guardian_name', 'dentist_id']
 const SEX = { female: 'Female', male: 'Male', other: 'Other', prefer_not_to_say: 'Prefer not to say' }
 
 /** check(values) can return false to stop and show something first (children). */
 export function PatientForm({ patient, check, submitLabel, onSaved, children }) {
-  const { clinic } = useAdmin()
-  const [v, setV] = useState(Object.fromEntries(KEYS.map((k) => [k, (k === 'phone' && patient ? prettyPhone(patient.phone) : patient?.[k]) ?? ''])))
+  const { clinic, dentists } = useAdmin()
+  const [v, setV] = useState(Object.fromEntries(KEYS.map((k) => [k, (k === 'phone' && patient ? prettyPhone(patient.phone) : patient?.[k]) ?? (k === 'dentist_id' && dentists.length === 1 ? dentists[0].id : '')])))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const field = (k, label, props = {}) => <Field label={label} value={v[k]} onChange={(e) => { setV({ ...v, [k]: e.target.value }); setProblem('') }} {...props} />
@@ -47,6 +47,7 @@ export function PatientForm({ patient, check, submitLabel, onSaved, children }) 
       {field('hmo', 'HMO', { hint: 'optional', maxLength: 80 })}
       {field('address', 'Address', { hint: 'optional', maxLength: 200 })}
       {field('guardian_name', 'Contact person', { hint: 'optional, for children or seniors', maxLength: 120 })}
+      {!patient && dentists.length > 1 && <Field label="Dentist" hint="optional">{(id) => <select id={id} className="field" value={v.dentist_id} onChange={(e) => setV({ ...v, dentist_id: e.target.value })}><option value="">No dentist yet</option>{dentists.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}</Field>}
       {children}
       <Problem>{problem}</Problem>
       <Button type="submit" className="w-full" busy={busy}>{submitLabel}</Button>
@@ -115,7 +116,7 @@ export default function PatientPage() {
 }
 
 function PatientRecord({ id }) {
-  const { toast, isDentist } = useAdmin()
+  const { toast, isDentist, clinic, dentists, dentistName } = useAdmin()
   const { data, error, reload } = useLive(() => getPatient(id), id)
   const act = useActions(reload)
   const [editing, setEditing] = useState(false)
@@ -135,6 +136,12 @@ function PatientRecord({ id }) {
   const next = data.visits.filter((b) => b.startsAt > now && b.status === 'confirmed').reverse()
   const past = data.visits.filter((b) => !next.includes(b))
   const name = `${p.first_name} ${p.last_name}`
+  const left = p.dentist_id && !dentists.some((d) => d.id === p.dentist_id)
+  const setDentist = async (e) => {
+    const to = e.target.value
+    try { await assignDentist(p.id, to); toast(to ? `${name} is now with ${dentistName(to)}. Visits already booked stay the same.` : 'Dentist removed.') } catch (err) { toast(errorText(err)) }
+    reload()
+  }
   const details = [
     ['Mobile', prettyPhone(p.phone)], ['Email', p.email], ['Birthdate', p.birthdate && `${formatDate(p.birthdate, DATE)} (${age(p.birthdate)} years old)`], ['Sex', SEX[p.sex]],
     ['HMO', p.hmo], ['Address', p.address], ['Contact person', p.guardian_name], ['Patient since', formatDate(dayOf(p.created_at), DATE)],
@@ -169,6 +176,14 @@ function PatientRecord({ id }) {
       ) : (
       <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           <section aria-label="Details" className={`${panel} p-5`}>
+            {(clinic.dentists.length > 1 || !p.dentist_id) && (
+              <div className="mb-5 border-b border-line pb-5 dark:border-[#26386A]"><Field label="Assigned dentist">{(fid) => (
+                <select id={fid} className="field" value={p.dentist_id ?? ''} onChange={setDentist}>
+                  <option value="">No dentist yet</option>
+                  {dentists.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  {left && <option value={p.dentist_id}>{dentistName(p.dentist_id)} (left)</option>}
+                </select>)}</Field></div>
+            )}
             <dl className="space-y-3.5">{details.map(([k, val]) => <div key={k}><dt className={`text-[13px] ${muted}`}>{k}</dt><dd className="break-words text-[15px]">{val || <span className={muted}>Not added</span>}</dd></div>)}</dl>
             <Button look="secondary" className="mt-5 w-full" onClick={() => setEditing(true)}>Edit details</Button>
             {isDentist && <Button look="quiet" className="mt-2 w-full !text-red-700 dark:!text-red-300" onClick={() => setDeleting(true)}>Delete patient</Button>}

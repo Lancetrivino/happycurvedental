@@ -26,6 +26,10 @@ In the clinic's own Supabase project (`dental-clinic-system`), SQL Editor → Ne
 4. `supabase/clinic-system/4-patient-records.sql`
 5. `supabase/clinic-system/5-chart-surgery.sql`
 6. `supabase/clinic-system/6-payments-braces.sql`
+7. `supabase/clinic-system/7-dentists-time-clock.sql`
+
+Then deploy `supabase/functions/add-staff/index.ts` as an Edge Function named `add-staff` (Verify JWT off).
+It creates logins for new staff; the secret key stays inside Supabase.
 
 Then add a staff login (Authentication → Users) and add that person to the `staff` table. After the first
 dentist, add everyone else in Admin → Settings → Staff.

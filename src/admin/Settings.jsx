@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDays } from '../lib/adminTools'
 import { formatDate, formatTime } from '../lib/slots'
 import { PinForm } from './clinical'
-import { addClosed, addStaff, dayOf, errorText, getClosed, getStaff, hasPin, removeClosed, saveHours, saveService, setStaffActive, timeOf, toISO } from './api'
+import { addClosed, addStaff, dayOf, errorText, getClosed, getStaff, hasPin, removeClosed, saveHours, saveService, setPassword, setStaffActive, timeOf, toISO } from './api'
 import { LengthSelect } from './sheets'
 import { Button, Field, Loading, muted, PageTitle, panel, Problem, useAdmin, useLive } from './ui'
 
@@ -14,7 +14,7 @@ const Section = ({ title, text, children }) => (
   </section>
 )
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const EMPTY = { from: '', to: '', start: '', end: '', reason: '' }
+const EMPTY = { who: '', from: '', to: '', start: '', end: '', reason: '' }
 
 function closedLabel(b) {
   const day = (d) => formatDate(dayOf(d))
@@ -27,7 +27,7 @@ function closedLabel(b) {
 }
 
 function DaysOff() {
-  const { clinic, toast } = useAdmin()
+  const { clinic, dentists, dentistName, toast } = useAdmin()
   const [v, setV] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -43,8 +43,8 @@ function DaysOff() {
     if (ends <= starts) return setProblem('The end must be after the start.')
     setBusy(true)
     try {
-      const n = await addClosed(clinic.branchId, starts, ends, v.reason.trim())
-      toast(n ? `Closed. ${n} booking${n > 1 ? 's are' : ' is'} still in that time, so please contact ${n > 1 ? 'those patients' : 'that patient'}.` : 'Closed for website bookings.')
+      const n = await addClosed(clinic.branchId, starts, ends, v.reason.trim(), v.who)
+      toast(n ? `Closed. ${n} booking${n > 1 ? 's are' : ' is'} still in that time, so please contact ${n > 1 ? 'those patients' : 'that patient'}.` : v.who ? `${dentistName(v.who)} is off at that time.` : 'Closed for website bookings.')
       setV(EMPTY)
       reload()
     } catch (err) { setProblem(errorText(err)) }
@@ -57,6 +57,7 @@ function DaysOff() {
   return (
     <Section title="Days off" text="Close whole days or just a few hours. Patients can’t book these times on the website.">
       <form onSubmit={add} noValidate className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {dentists.length > 1 && <Field label="Who is off?" className="col-span-2 md:col-span-4">{(id) => <select id={id} className="field" value={v.who} onChange={set('who')}><option value="">The whole clinic</option>{dentists.map((d) => <option key={d.id} value={d.id}>{d.name} only</option>)}</select>}</Field>}
         <Field label="From" type="date" min={dayOf()} value={v.from} onChange={set('from')} />
         <Field label="Until" hint="optional" type="date" min={v.from || dayOf()} value={v.to} onChange={set('to')} />
         <Field label="Start time" hint="optional" type="time" value={v.start} onChange={set('start')} />
@@ -67,7 +68,7 @@ function DaysOff() {
       {problem && <div className="mt-3"><Problem>{problem}</Problem></div>}
       {data?.length > 0 && (
         <ul className="mt-5 divide-y divide-line border-t border-line dark:divide-[#26386A] dark:border-[#26386A]">
-          {data.map((b) => <li key={b.id} className="flex items-center justify-between gap-3 py-2 text-[15px]"><span><span className="font-semibold">{closedLabel(b)}</span>{b.reason && <span className={`block text-[13px] ${muted}`}>{b.reason}</span>}</span><Button look="quiet" aria-label={`Reopen ${closedLabel(b)}`} onClick={() => reopen(b.id)}>Reopen</Button></li>)}
+          {data.map((b) => <li key={b.id} className="flex items-center justify-between gap-3 py-2 text-[15px]"><span><span className="font-semibold">{closedLabel(b)}</span>{(b.dentist_id || b.reason) && <span className={`block text-[13px] ${muted}`}>{[b.dentist_id && `${dentistName(b.dentist_id)} only`, b.reason].filter(Boolean).join(', ')}</span>}</span><Button look="quiet" aria-label={`Reopen ${closedLabel(b)}`} onClick={() => reopen(b.id)}>Reopen</Button></li>)}
         </ul>
       )}
     </Section>
@@ -77,9 +78,11 @@ function DaysOff() {
 function Hours() {
   const { clinic, reloadClinic, toast } = useAdmin()
   const [rows, setRows] = useState([])
+  const [chairs, setChairs] = useState(1)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   useEffect(() => {
+    setChairs(Math.max(1, ...clinic.hours.map((h) => h.capacity)))
     setRows(DAYS.map((_, i) => {
       const h = clinic.hours.find((x) => x.weekday === i)
       return { id: h?.id, open: Boolean(h), opens: h?.opens.slice(0, 5) ?? '09:00', closes: h?.closes.slice(0, 5) ?? '18:00' }
@@ -89,7 +92,7 @@ function Hours() {
   async function save() {
     if (rows.some((r) => r.open && !(r.opens && r.closes > r.opens))) return setProblem('Closing time must be later than opening time.')
     setBusy(true)
-    try { await saveHours(clinic.branchId, rows, clinic.hours[0]); toast('Opening hours saved.') } catch (e) { setProblem(errorText(e)) }
+    try { await saveHours(clinic.branchId, rows, clinic.hours[0], chairs); toast('Opening hours saved.') } catch (e) { setProblem(errorText(e)) }
     await reloadClinic()
     setBusy(false)
   }
@@ -104,6 +107,8 @@ function Hours() {
           </li>
         ))}
       </ul>
+      <Field label="Dental chairs" className="mt-5 max-w-[240px]">{(id) => <select id={id} className="field" value={chairs} onChange={(e) => setChairs(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}</select>}</Field>
+      <p className={`mt-2 text-[13px] ${muted}`}>Patients can book the same time as long as a dentist and a chair are both free.</p>
       {problem && <div className="mt-3"><Problem>{problem}</Problem></div>}
       <Button className="mt-5" busy={busy} onClick={save}>Save hours</Button>
     </Section>
@@ -138,22 +143,30 @@ function Services() {
 }
 
 function Team() {
-  const { me, toast } = useAdmin()
-  const [v, setV] = useState({ name: '', email: '', role: 'receptionist' })
+  const { me, toast, reloadClinic } = useAdmin()
+  const [v, setV] = useState({ name: '', email: '', password: '', role: 'dentist' })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const { data, reload } = useLive(getStaff, 'staff')
   const set = (k) => (e) => { setV({ ...v, [k]: e.target.value }); setProblem('') }
   async function add(e) {
     e.preventDefault()
-    if (!v.name.trim() || !v.email.trim()) return setProblem('Enter their name and login email.')
+    if (!v.name.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim())) return setProblem('Enter their name and email.')
+    if (v.password.length < 8) return setProblem('The password needs at least 8 characters.')
     setBusy(true)
-    try { await addStaff(v); toast(`${v.name.trim()} can now sign in.`); setV({ name: '', email: '', role: 'receptionist' }); reload() } catch (err) { setProblem(errorText(err)) }
+    try {
+      const r = await addStaff(v)
+      toast(`${v.name.trim()} can now sign in.${r?.existed ? ' They already had a login, so their old password stays the same.' : ''}`)
+      setV({ name: '', email: '', password: '', role: 'dentist' })
+      reload()
+      reloadClinic()
+    } catch (err) { setProblem(errorText(err)) }
     setBusy(false)
   }
   const toggle = async (s) => {
     try { await setStaffActive(s.user_id, !s.is_active); toast(s.is_active ? `${s.full_name} can no longer open the admin.` : `${s.full_name} has access again.`) } catch (e) { toast(errorText(e)) }
     reload()
+    reloadClinic()
   }
   return (
     <Section title="Staff" text="Receptionists handle bookings and patients. Only dentists can change hours, prices and staff.">
@@ -168,11 +181,13 @@ function Team() {
         </ul>
       )}
       <form onSubmit={add} noValidate className="mt-4 grid gap-3 border-t border-line pt-5 dark:border-[#26386A] sm:grid-cols-2">
-        <p className={`text-[14px] sm:col-span-2 ${muted}`}>To add someone, create their login in Supabase first (Authentication, Users, Add user), then fill this in.</p>
-        <Field label="Name" value={v.name} onChange={set('name')} />
-        <Field label="Login email" type="email" value={v.email} onChange={set('email')} />
-        <Field label="Role">{(id) => <select id={id} className="field" value={v.role} onChange={set('role')}><option value="receptionist">Receptionist</option><option value="dentist">Dentist</option></select>}</Field>
-        <Button type="submit" busy={busy} className="min-h-[48px] self-end">Add staff</Button>
+        <h3 className="text-[17px] sm:col-span-2">Add a dentist or receptionist</h3>
+        <Field label="Role">{(id) => <select id={id} className="field" value={v.role} onChange={set('role')}><option value="dentist">Dentist</option><option value="receptionist">Receptionist</option></select>}</Field>
+        <Field label="Name" placeholder={v.role === 'dentist' ? 'Dr. Ana Reyes' : 'Joy Cruz'} maxLength={80} value={v.name} onChange={set('name')} />
+        <Field label="Email" type="email" autoComplete="off" value={v.email} onChange={set('email')} />
+        <Field label="First password" hint="8 or more characters" type="text" autoComplete="off" maxLength={72} value={v.password} onChange={set('password')} />
+        <p className={`text-[14px] sm:col-span-2 ${muted}`}>Give them this email and password. They can change the password in their own Settings.</p>
+        <Button type="submit" busy={busy} className="sm:col-span-2 sm:justify-self-start">Add {v.role}</Button>
         {problem && <div className="sm:col-span-2"><Problem>{problem}</Problem></div>}
       </form>
     </Section>
@@ -189,6 +204,27 @@ function Pin() {
   )
 }
 
+function Password() {
+  const { toast } = useAdmin()
+  const [v, setV] = useState({ a: '', b: '' })
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function save(e) {
+    e.preventDefault()
+    if (v.a.length < 8) return setProblem('The password needs at least 8 characters.')
+    if (v.a !== v.b) return setProblem('The two passwords don’t match.')
+    setBusy(true)
+    try { await setPassword(v.a); toast('Password changed.'); setV({ a: '', b: '' }) } catch (err) { setProblem(errorText(err)) }
+    setBusy(false)
+  }
+  const field = (k, label) => <Field label={label} type="password" autoComplete="new-password" maxLength={72} value={v[k]} onChange={(e) => { setV({ ...v, [k]: e.target.value }); setProblem('') }} />
+  return (
+    <Section title="Your password" text="Change the password you sign in with.">
+      <form onSubmit={save} noValidate className="max-w-sm space-y-4">{field('a', 'New password')}{field('b', 'Repeat password')}<Problem>{problem}</Problem><Button type="submit" busy={busy}>Change password</Button></form>
+    </Section>
+  )
+}
+
 export default function Settings() {
   const { isDentist } = useAdmin()
   return (
@@ -196,7 +232,8 @@ export default function Settings() {
       <PageTitle>Settings</PageTitle>
       <div className="space-y-5">
         <DaysOff />
-        {isDentist ? <><Hours /><Services /><Pin /><Team /></> : <p className={`text-[14px] ${muted}`}>Only the dentist can change opening hours, prices and staff.</p>}
+        {isDentist ? <><Hours /><Services /><Team /><Pin /></> : <p className={`text-[14px] ${muted}`}>Only the dentist can change opening hours, prices and staff.</p>}
+        <Password />
       </div>
     </div>
   )

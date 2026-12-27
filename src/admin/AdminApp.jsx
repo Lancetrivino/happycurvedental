@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import Logo, { LogoMark } from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
-import { Calendar, Cog, Home, Inbox, SignOut, Smile, Users } from '../components/Icons'
+import { Calendar, Cog, Home, Inbox, SignOut, Smile, TimeIcon, Users } from '../components/Icons'
 import { supabase, unwrap } from '../lib/supabase'
 import { errorText, getClinic, getPending, lockRecords } from './api'
 import { AdminContext, Button, Loading, muted, Problem, ring, Toast, useAdmin, useLive } from './ui'
@@ -14,6 +14,7 @@ import Patients from './Patients'
 import Requests from './Requests'
 import Schedule from './Schedule'
 import Settings from './Settings'
+import TimeClock from './TimeClock'
 
 const IDLE_MS = 30 * 60_000 // sign out a shared front-desk computer after 30 quiet minutes
 const signOut = async () => {
@@ -60,6 +61,7 @@ const MENU = [
   ['schedule', 'Schedule', Calendar],
   ['patients', 'Patients', Users],
   ['braces', 'Braces', Smile],
+  ['time', 'Time clock', TimeIcon],
   ['settings', 'Settings', Cog],
 ]
 
@@ -96,7 +98,8 @@ function Shell() {
 
       {/* Phone and tablet: logo on top, menu at the bottom */}
       <header className="sticky top-0 z-20 flex h-16 items-center gap-1 border-b border-line bg-white px-4 dark:border-[#26386A] dark:bg-[#111F42] lg:hidden">
-        <Link to="/admin" aria-label="Dashboard" className="mr-auto flex min-w-0 items-center gap-2.5 font-display text-[19px] font-black lowercase text-navy dark:text-[#F4EFE6]"><LogoMark className="h-9 w-9 shrink-0" /><span className="truncate">happy curve</span></Link>
+        <Link to="/admin" aria-label="Dashboard" className="mr-auto flex min-w-0 items-center gap-2.5 font-display text-[19px] font-black lowercase text-navy dark:text-[#F4EFE6]"><LogoMark className="h-9 w-9 shrink-0" /><span className="hidden truncate min-[430px]:block">happy curve</span></Link>
+        <NavLink to="/admin/time" aria-label="Time clock" className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full ${ring} ${isActive ? 'bg-ice text-navy dark:bg-[#14295A] dark:text-[#F4EFE6]' : muted}`}><TimeIcon /></NavLink>
         <NavLink to="/admin/settings" aria-label="Settings" className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-full ${ring} ${isActive ? 'bg-ice text-navy dark:bg-[#14295A] dark:text-[#F4EFE6]' : muted}`}><Cog /></NavLink>
         <ThemeToggle className="!h-11 !w-11 !border-0" />
         <button type="button" onClick={signOut} aria-label="Sign out" className={`grid h-11 w-11 place-items-center rounded-full ${muted} ${ring}`}><SignOut /></button>
@@ -118,6 +121,7 @@ function Shell() {
           <Route path="patients" element={<Patients />} />
           <Route path="patients/:id" element={<PatientPage />} />
           <Route path="braces" element={<BracesPage />} />
+          <Route path="time" element={<TimeClock />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
@@ -133,7 +137,11 @@ function Signed({ me }) {
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [])
   const value = useMemo(
-    () => ({ me, isDentist: me.role !== 'receptionist', clinic: clinic.data, reloadClinic: clinic.reload, pending, toast: (text, undo) => setToast({ text, undo }) }),
+    () => ({
+      dentists: (clinic.data?.dentists ?? []).filter((d) => d.active),
+      dentistName: (id) => clinic.data?.dentists.find((d) => d.id === id)?.name ?? 'That dentist',
+      me, isDentist: me.role !== 'receptionist', clinic: clinic.data, reloadClinic: clinic.reload, pending, toast: (text, undo) => setToast({ text, undo }),
+    }),
     [me, clinic.data, clinic.reload, pending]
   )
   if (!clinic.data) {

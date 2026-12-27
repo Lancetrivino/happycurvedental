@@ -14,6 +14,7 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ClockIcon,
   Cog6ToothIcon,
   EnvelopeIcon,
   FaceSmileIcon,
@@ -61,6 +62,7 @@ export const Home = icon(HomeIcon, 'h-5 w-5')
 export const Inbox = icon(InboxIcon, 'h-5 w-5')
 export const Users = icon(UsersIcon, 'h-5 w-5')
 export const Cog = icon(Cog6ToothIcon, 'h-5 w-5')
+export const TimeIcon = icon(ClockIcon, 'h-5 w-5')
 export const Smile = icon(FaceSmileIcon, 'h-5 w-5')
 export const Plus = icon(PlusIcon, 'h-5 w-5')
 // Small accent mark (eyebrows); the 20px solid version stays crisp at tiny sizes.

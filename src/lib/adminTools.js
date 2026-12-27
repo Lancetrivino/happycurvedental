@@ -66,7 +66,7 @@ function cell(value) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-const HEADERS = ['Date', 'Time', 'Status', 'Name', 'Patient type', 'HMO', 'Phone', 'Email', 'Service', 'Notes', 'Booked at', 'Reference']
+const HEADERS = ['Date', 'Time', 'Status', 'Name', 'Patient type', 'HMO', 'Phone', 'Email', 'Service', 'Notes', 'Booked at', 'Reference', 'Dentist']
 
 export function bookingsToCsv(bookings) {
   const rows = bookings.map((b) => [
@@ -83,6 +83,7 @@ export function bookingsToCsv(bookings) {
     b.notes,
     bookedAt(b.createdAt),
     b.ref,
+    b.dentist,
   ])
   return [HEADERS, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
 }

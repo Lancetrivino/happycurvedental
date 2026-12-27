@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Plus, Search } from '../components/Icons'
 import { formatDate } from '../lib/slots'
-import { dayOf, errorText, getMatches, getPatients, PAGE, prettyPhone } from './api'
+import { dayOf, errorText, getMatches, getPatientCounts, getPatients, PAGE, prettyPhone } from './api'
+import { Chips, With } from './dentists'
 import { PatientForm } from './PatientPage'
 import { Button, Loading, muted, Note, PageTitle, panel, Problem, Sheet, strong, useAdmin, useLive } from './ui'
 
@@ -37,11 +38,16 @@ export default function Patients() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
+  const { clinic, dentists } = useAdmin()
+  const [params, setParams] = useSearchParams()
+  const who = params.get('dentist') ?? ''
+  const gone = clinic.dentists.filter((d) => !d.active) // dentists who left can still have patients
+  const counts = useLive(() => getPatientCounts(), 'counts').data ?? {}
   useEffect(() => {
     const t = setTimeout(() => { setSearch(query.trim()); setPage(0) }, 250)
     return () => clearTimeout(t)
   }, [query])
-  const { data, error } = useLive(() => getPatients(search, page), `${page} ${search}`)
+  const { data, error } = useLive(() => getPatients(search, page, who), `${page} ${who} ${search}`)
   const total = data?.[0]?.total ?? 0
   return (
     <>
@@ -50,15 +56,19 @@ export default function Patients() {
         <Search className={`pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 ${muted}`} />
         <input type="search" aria-label="Search patients" className="field !bg-white !pl-11 dark:!bg-[#111F42]" placeholder="Search by name or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
+      {(dentists.length > 1 || gone.some((d) => counts[d.id])) && (
+        <div className="mb-4"><Chips label="Dentist" value={who} onChange={(k) => { setPage(0); setParams(k ? { dentist: k } : {}, { replace: true }) }}
+          options={[['', 'All patients', counts.all], ...dentists.map((d) => [d.id, d.name, counts[d.id] ?? 0]), ...gone.filter((d) => counts[d.id]).map((d) => [d.id, `${d.name} (left)`, counts[d.id]]), ...(counts.none ? [['none', 'No dentist yet', counts.none]] : [])]} /></div>
+      )}
       {error ? <Problem>{errorText(error)}</Problem> : !data ? <Loading className="h-72" /> : !data.length ? (
-        <p className={`${panel} px-5 py-12 text-center text-[15px] ${muted}`}>{search ? `No patients match “${search}”.` : 'No patients yet. Approving a booking adds the patient here.'}</p>
+        <p className={`${panel} px-5 py-12 text-center text-[15px] ${muted}`}>{search ? `No patients match “${search}”.` : who ? 'No patients with this dentist yet.' : 'No patients yet. Approving a booking adds the patient here.'}</p>
       ) : (
         <>
           <ul className={`${panel} divide-y divide-line overflow-hidden dark:divide-[#26386A]`}>
             {data.map((p) => (
               <li key={p.id}>
                 <Link to={`/admin/patients/${p.id}`} className="grid items-center gap-x-5 gap-y-1 px-4 py-3.5 transition-colors hover:bg-cream focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand dark:hover:bg-[#14295A] sm:px-5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_20px]">
-                  <span className="min-w-0"><span className={`block break-words text-[16px] font-bold ${strong}`}>{p.last_name}, {p.first_name}</span><span className={`block text-[14px] ${muted}`}>{prettyPhone(p.phone)}</span></span>
+                  <span className="min-w-0"><span className={`block break-words text-[16px] font-bold ${strong}`}>{p.last_name}, {p.first_name}</span><span className={`block text-[14px] ${muted}`}>{prettyPhone(p.phone)}</span><With id={p.dentist_id} /></span>
                   <span className={`text-[14px] ${muted}`}>{p.last_visit ? `Last visit ${formatDate(dayOf(p.last_visit), DATE)}` : 'No visits yet'}</span>
                   <span className={`text-[14px] font-semibold ${p.next_visit ? 'text-brand dark:text-sparkle' : 'hidden md:block'}`}>{p.next_visit && `Next visit ${formatDate(dayOf(p.next_visit))}`}</span>
                   <ChevronRight className={`hidden h-5 w-5 md:block ${muted}`} />

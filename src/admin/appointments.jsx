@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { STATUS } from '../lib/status'
 import { formatDate, formatTime } from '../lib/slots'
 import { errorText, setStatus } from './api'
+import { With } from './dentists'
 import { AddSheet, ApproveSheet, DeclineSheet, lengthText, MoveSheet } from './sheets'
 import { Badge, Button, Contact, muted, panel, ring, strong, useAdmin, VisitLine } from './ui'
 
@@ -58,7 +59,7 @@ export function RequestCard({ b, act }) {
 
 const NEXT = { confirmed: ['checked_in', 'Mark arrived'], checked_in: ['in_chair', 'Move to chair'], in_chair: ['completed', 'Mark done'] }
 
-export function AppointmentRow({ b, act }) {
+export function AppointmentRow({ b, act, hideDentist }) {
   const next = NEXT[b.status]
   const small = `min-h-[44px] rounded-lg text-[13px] font-semibold hover:underline ${ring}`
   return (
@@ -69,6 +70,7 @@ export function AppointmentRow({ b, act }) {
           <Badge status={b.status} />
         </div>
         <p className="mt-0.5 text-[14px]">{b.service}{b.minutes !== 60 && `, ${lengthText(b.minutes)}`}</p>
+        {!hideDentist && <With id={b.dentistId} />}
         <VisitLine b={b} />
         {b.notes && <p className={`mt-1 line-clamp-2 text-[13px] ${muted}`}>“{b.notes}”</p>}
         {b.status === 'confirmed' && (
