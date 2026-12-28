@@ -182,3 +182,12 @@
 .surface path { transition: fill 180ms ease, opacity 180ms ease; }
 .surface:hover path { opacity: 0.75; }
 .surface:focus-visible path { stroke: #d4a04e; stroke-width: 1.6; }
+
+/* Printed treatment estimate (src/admin/plans.jsx). Only the estimate prints, always dark text on white. */
+#print-root { display: none; }
+@media print {
+  @page { size: A4; margin: 16mm; }
+  body.printing { background: #fff !important; color: #121c33 !important; }
+  body.printing > :not(#print-root) { display: none !important; }
+  body.printing #print-root { display: block; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #121c33; }
+}

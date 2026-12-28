@@ -98,12 +98,12 @@ function Braces({ c, name, patient, open }) {
   )
 }
 
-export default function PaymentsTab({ patientId, name }) {
+export default function PaymentsTab({ patientId, name, onChange }) {
   const { data, error, reload } = useLive(() => getAccount(patientId), `account ${patientId}`)
   const [sheet, setSheet] = useState(null)
   const open = (kind, more) => setSheet({ kind, ...more })
   const close = () => setSheet(null)
-  const done = () => { close(); reload() }
+  const done = () => { close(); reload(); onChange?.() } // onChange: the balance at the top of the patient page
   if (error && !data) return <div className="space-y-4"><Problem>{errorText(error)}</Problem><Button look="secondary" onClick={reload}>Try again</Button></div>
   if (!data) return <Loading className="h-72" />
   const sum = (list) => list.reduce((n, x) => n + Math.round(x.balance * 100), 0) / 100

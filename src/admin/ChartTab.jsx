@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from '../components/Icons'
 import { formatDate } from '../lib/slots'
 import { dayOf, errorText, saveTeeth } from './api'
 import { CHARTS, codes, CONDITIONS, currentTeeth, describe, EMPTY, hasSurfaces, isExtracted, isMissing, MARKS, needsTreatment, QUADRANTS, RESTORATIONS, sameTooth, SURGERY, teethOf, toothInfo } from './teeth'
+import { PlanLists } from './plans'
 import { SurfaceRing, ToothDrawing, ToothShades } from './Tooth'
 import { Button, Field, muted, panel, Problem, ring, Sheet, strong, useAdmin } from './ui'
 
@@ -208,6 +209,8 @@ export default function ChartTab({ patientId, age, data, c }) {
 
   return (
     <div className="space-y-5">
+      {/* The treatment list sits beside the chart on wide screens (1280px+), and below it on iPads and phones */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
       <section className={`${panel} p-3 sm:p-6`} aria-labelledby="chart-h">
         <div className="mb-6 flex flex-wrap items-center gap-3 px-1">
           <div className="mr-auto"><h2 id="chart-h" className="text-[20px]">Dental chart</h2><p className={`text-[14px] ${muted}`}>Tap a tooth to update it.</p></div>
@@ -236,6 +239,8 @@ export default function ChartTab({ patientId, age, data, c }) {
           </details>
         </div>
       </section>
+      <PlanLists patientId={patientId} c={c} onTooth={(k) => { setChart(k >= '50' ? 'child' : 'adult'); setOpen(k) }} />
+      </div>
       <section className={`${panel} p-5`} aria-labelledby="treat-h">
         <h2 id="treat-h" className="text-[20px]">Needs treatment{treat.length > 0 && ` (${treat.length})`}</h2>
         {!treat.length ? <p className={`mt-2 text-[14px] ${muted}`}>Nothing marked. Teeth with decay, for extraction or with a root fragment show up here.</p> : (

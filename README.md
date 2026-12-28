@@ -28,6 +28,7 @@ In the clinic's own Supabase project (`dental-clinic-system`), SQL Editor → Ne
 6. `supabase/clinic-system/6-payments-braces.sql`
 7. `supabase/clinic-system/7-dentists-time-clock.sql`
 8. `supabase/clinic-system/8-delete-clock-photo.sql`
+9. `supabase/clinic-system/9-treatment-plans.sql`
 
 Then deploy `supabase/functions/add-staff/index.ts` as an Edge Function named `add-staff` (Verify JWT off).
 It creates logins for new staff; the secret key stays inside Supabase.
@@ -48,6 +49,11 @@ secrets `CLINIC_DB_URL` and `CLINIC_DB_KEY`.
 - `src/pages/Book.jsx` is the public booking page. It saves requests through `src/lib/bookingStore.js`.
 - `src/admin/` is the staff side at `/admin`: dashboard, requests, schedule, patients and settings.
 - The public can only call `website_info`, `website_full_times` and `website_booking`. Everything else needs a staff login.
+- Treatment plans (`src/admin/plans.jsx`, patient page → Treatment plans): all staff see each plan's name, dentist, date,
+  progress and prices. Tooth numbers and treatments need the dentist's PIN, and the database enforces it: nobody reads the
+  plan tables directly. Marking a treatment done adds its fee once (named "Treatment plan: plan name", so receptionists
+  don't see the treatment in Payments). Done can be undone on the same day while nothing is paid on that fee. Treatments
+  are cancelled with a reason, never deleted. The printed estimate uses the browser's Print / Save as PDF.
 
 ## Where to edit things
 

@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Lock, Plus } from '../components/Icons'
 import { formatDate, formatTime, fromDateKey } from '../lib/slots'
-import { assignDentist, dayOf, deletePatient, errorText, getAlerts, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
+import { assignDentist, dayOf, deletePatient, errorText, getAlerts, getBalance, getPatient, isPhMobile, prettyPhone, savePatient } from './api'
 import { useActions } from './appointments'
 import ChartTab from './ChartTab'
 import { Gate, useClinical } from './clinical'
+import { peso } from './money'
 import PaymentsTab from './PaymentsTab'
+import PlansTab from './plans'
 import { CHECKS, MedicalTab, NotesTab } from './RecordTabs'
 import { Badge, Button, Contact, Field, Loading, muted, Note, PageTitle, panel, Problem, ring, Sheet, strong, useAdmin, useLive } from './ui'
 
@@ -94,8 +96,8 @@ function DeleteSheet({ id, name, bookings, upcoming, onClose }) {
   )
 }
 
-const TABS = [['', 'Overview'], ['chart', 'Dental chart'], ['medical', 'Medical history'], ['notes', 'Visit notes'], ['payments', 'Payments']]
-const FOR_STAFF = ['', 'payments'] // the rest are for the dentist, with the PIN
+const TABS = [['', 'Overview'], ['chart', 'Dental chart'], ['medical', 'Medical history'], ['notes', 'Visit notes'], ['plans', 'Treatment plans'], ['payments', 'Payments']]
+const FOR_STAFF = ['', 'plans', 'payments'] // the rest are for the dentist, with the PIN. Plans: everyone sees names and prices, only the dentist sees teeth.
 const ALERTS = { allergy: 'Allergy', pregnancy: 'Pregnant', medical: 'Medical condition' }
 
 /** Everyone sees that there's an alert. The details show only while the records are open. */
@@ -126,7 +128,8 @@ function PatientRecord({ id }) {
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : ''
   const clinical = !FOR_STAFF.includes(tab)
   const alerts = useLive(() => getAlerts(id), `alerts ${id}`)
-  const c = useClinical(id, clinical)
+  const balance = useLive(() => getBalance(id), `balance ${id}`)
+  const c = useClinical(id, clinical || (tab === 'plans' && isDentist))
   const back = <Link to="/admin/patients" className={`-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 rounded pr-2 text-[14px] font-semibold hover:underline ${muted} ${ring}`}><ChevronLeft /> Patients</Link>
   if (error) return <>{back}<Problem>{errorText(error)}</Problem></>
   if (!data) return <>{back}<Loading className="h-72" /></>
@@ -160,6 +163,12 @@ function PatientRecord({ id }) {
     <>
       {back}
       <PageTitle actions={<><Contact b={{ name, phone: p.phone, email: p.email }} /><Button onClick={() => act.open('add', { patient: p, time: '09:00' })}><Plus /> Book a visit</Button></>}>{name}</PageTitle>
+      {balance.data > 0 && (
+        <div role="note" className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-red-50 px-4 py-2 text-red-800 dark:bg-red-950/50 dark:text-red-200">
+          <p className="py-1.5 text-[15px] font-bold">Unpaid balance: <span className="tabular-nums">{peso(balance.data)}</span></p>
+          {tab !== 'payments' && <button type="button" onClick={() => setParams({ tab: 'payments' }, { replace: true })} className={`min-h-[44px] rounded text-[14px] font-semibold underline underline-offset-4 ${ring}`}>See payments</button>}
+        </div>
+      )}
       <AlertStrip flags={alerts.data} history={c.state === 'open' ? c.data.history : null} />
       <div className="mb-6 flex items-center gap-2 border-b border-line dark:border-[#26386A]">
         <nav aria-label="Patient record" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
@@ -167,7 +176,9 @@ function PatientRecord({ id }) {
         </nav>
         {c.state === 'open' && <Button look="quiet" className="shrink-0 !px-3" aria-label="Lock records" title="Lock records" onClick={c.lockNow}><Lock /><span className="hidden sm:inline">Lock</span></Button>}
       </div>
-      {tab === 'payments' ? <PaymentsTab patientId={id} name={name} /> : clinical ? (
+      {tab === 'payments' ? <PaymentsTab patientId={id} name={name} onChange={balance.reload} />
+        : tab === 'plans' ? <PlansTab patientId={id} dentistId={p.dentist_id} c={c} onMoney={balance.reload} />
+        : clinical ? (
         <Gate c={c}>
           {(records) => tab === 'chart' ? <ChartTab patientId={id} age={p.birthdate ? age(p.birthdate) : null} data={records} c={c} />
             : tab === 'medical' ? <MedicalTab key={records.history?.updated_at ?? 'new'} patientId={id} data={records} c={c} sex={p.sex} onSaved={alerts.reload} />

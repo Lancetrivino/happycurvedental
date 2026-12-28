@@ -66,6 +66,12 @@ const MESSAGES = {
   person_exists: 'Someone with that name is already on the time clock.',
   has_records: 'This patient has treatment or payment records, so they can’t be deleted.',
   not_found: 'This patient was already deleted.',
+  need_title: 'Give the plan a name, like “Fillings and cleaning”.',
+  need_items: 'Add at least one treatment.',
+  bad_tooth: 'Use a tooth number from the chart, like 16 or 55.',
+  item_done: 'This treatment is already done. Close this to see the latest.',
+  item_cancelled: 'This treatment was cancelled. Close this to see the latest.',
+  undo_too_late: 'Done can only be undone on the same day. Void the fee in Payments instead.',
 }
 export const errorText = (e) => {
   const m = String(e?.message ?? e)
@@ -224,6 +230,21 @@ export const voidPayment = async (id, reason) => unwrap(await supabase.rpc('void
 export const voidFee = async (id, reason) => unwrap(await supabase.rpc('void_fee', { p_bill: id, p_reason: reason }))
 export const getBracesCalendar = async (from, to) => unwrap(await supabase.rpc('braces_calendar', { p_from: from, p_to: to }))
 export const getMoneyToday = async () => unwrap(await supabase.rpc('money_today'))
+
+// ---------- Treatment plans ----------
+// All staff get names, progress and prices. Teeth and treatments need the dentist's PIN (the database checks).
+
+export const getBalance = async (id) => Number(unwrap(await supabase.rpc('patient_balance', { p_patient: id })))
+export const getPlanSummaries = async (id) => unwrap(await supabase.rpc('plan_summaries', { p_patient: id }))
+export const getPlans = async (id) => unwrap(await supabase.rpc('get_plans', { p_patient: id }))
+export const getEstimate = async (plan) => unwrap(await supabase.rpc('plan_estimate', { p_plan: plan }))
+export const createPlan = async (v) => unwrap(await supabase.rpc('create_plan', v))
+export const editPlan = async (id, title, dentist, day) => unwrap(await supabase.rpc('edit_plan', { p_plan: id, p_title: title, p_dentist: dentist, p_day: day }))
+export const addPlanItem = async (v) => unwrap(await supabase.rpc('add_plan_item', v))
+export const setItemPrice = async (id, price) => unwrap(await supabase.rpc('set_plan_item_price', { p_item: id, p_price: price }))
+export const completeItem = async (id) => unwrap(await supabase.rpc('complete_plan_item', { p_item: id }))
+export const undoItem = async (id) => unwrap(await supabase.rpc('undo_plan_item', { p_item: id }))
+export const cancelItem = async (id, reason) => unwrap(await supabase.rpc('cancel_plan_item', { p_item: id, p_reason: reason }))
 
 // ---------- Clinic and settings ----------
 
